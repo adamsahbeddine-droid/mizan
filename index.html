@@ -803,6 +803,7 @@ async function analyze(ds,notes){
     if(body.length>4200000)throw{message:'Pièces trop lourdes (4 Mo maximum). Retirez quelques photos ou pages.'};
     const r=await fetch('/api/analyze',{method:'POST',headers:{'content-type':'application/json'},body,signal:ctl.signal});
     const j=await r.json().catch(()=>({}));
+    if(r.status===404||r.status===405)throw{message:'L’analyse en direct n’est pas activée sur cette version du site (hébergement sans serveur). Les dossiers d’exemple restent consultables.'};
     if(!r.ok||!j.result)throw{message:j.error||`Le serveur a répondu ${r.status}. Réessayez.`};
     result=j.result;dec=newDec();fixOpen=false;
     log=[{t:new Date(),m:`Pré-analyse générée par l’IA en ${Math.round((Date.now()-t0)/1000)} s`}];
