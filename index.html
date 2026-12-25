@@ -1,0 +1,959 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="color-scheme" content="light">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Mizan · Sinistres auto</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400..800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: clinique, précis, outil de gestionnaire — on lit un dossier, pas une pub
+   IDEA: le bordereau d'expertise / la fiche de règlement d'un service sinistres
+   PICTURE: le croquis de l'accident et la balance de responsabilité A|B
+   COLOUR and TYPE: blanc, noir, rouge signal #e4002b, un gris ; Archivo large + Archivo
+   LAYOUT: barre d'app, colonne dossier à gauche, analyse à droite, gros chiffres suspendus */
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0e0e0e);--ink:light-dark(#111,#f1f1f1);--mute:light-dark(#666,#a0a0a0);--line:light-dark(#e3e3e3,#2a2a2a);--soft:light-dark(#f5f5f4,#171717);--red:#e4002b;--redsoft:light-dark(#fde8ec,#3a0a14)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Manrope,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-stretch:112%;font-weight:800;line-height:1.08;margin:0;text-wrap:balance}
+h2{font-size:clamp(22px,2.6vw,28px)}h3{font-size:17px}
+.mute{color:var(--mute)}.small{font-size:13px}
+button,select,input,textarea{font:inherit;color:inherit}
+.btn{min-height:44px;padding:0 18px;border:2px solid var(--ink);background:var(--bg);font-weight:700;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px}
+.btn.pri{background:var(--ink);color:var(--bg)}.btn.red{background:var(--red);border-color:var(--red);color:#fff}.btn.ghost{border-color:transparent;background:transparent;text-decoration:underline;padding:0 6px}
+.btn:hover:not(:disabled){filter:brightness(.92)}
+:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+.btn:disabled{opacity:.4;cursor:not-allowed}
+.lab{font-size:13px;font-weight:700;color:var(--mute);margin-bottom:6px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+html{scroll-behavior:smooth}
+</style>
+<style>
+.bar{display:flex;flex-wrap:wrap;align-items:center;gap:10px 24px;padding:12px max(3vw,16px);border-top:8px solid var(--red);border-bottom:2px solid var(--ink)}
+.logo{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}.logo b{font-stretch:125%;font-weight:900;font-size:26px}
+.logo span{font-size:14px;color:var(--mute)}
+.modes{margin-left:auto;display:flex;border:2px solid var(--ink)}
+.tab{min-height:40px;padding:0 16px;border:0;background:none;font-weight:700;cursor:pointer}
+.tab[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+@media(max-width:600px){.modes{margin-left:0;width:100%}.tab{flex:1}.logo span{display:none}}
+.intro{display:flex;gap:16px;align-items:center;padding:12px max(3vw,16px);background:var(--redsoft);border-bottom:1px solid var(--line);font-size:15px}
+.intro[hidden]{display:none}.intro p{margin:0;flex:1}.intro b{font-weight:800}
+.app{display:grid;grid-template-columns:minmax(290px,340px) minmax(0,1fr)}
+@media(max-width:900px){.app{grid-template-columns:minmax(0,1fr)}.app.mainfirst .side{order:2;border-top:2px solid var(--ink)}}
+</style>
+</head>
+<body>
+<header class="bar">
+  <div class="logo"><b><span class="mark"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v16M8 20h8M5 8h14"/><path d="M5 8l-2.5 5a2.5 2.5 0 0 0 5 0zM19 8l-2.5 5a2.5 2.5 0 0 0 5 0z"/></svg></span>Mizan</b><span>Pré-analyse des sinistres automobiles · Maroc</span></div>
+  <div class="modes" role="group" aria-label="Mode">
+    <button class="tab" id="mSample" aria-pressed="true">Dossier exemple</button>
+    <button class="tab" id="mNew" aria-pressed="false">Nouveau dossier</button>
+  </div>
+</header>
+<div class="intro" id="intro" hidden>
+  <p><b>Démonstration.</b> Trois dossiers fictifs attendent un gestionnaire. Mizan les a déjà pré-analysés : choisissez un dossier dans la liste, lisez les trois chiffres clés, cliquez sur une source pour ouvrir la pièce, puis validez.</p>
+  <button class="btn ghost" id="introX" aria-label="Masquer le guide">Compris</button>
+</div>
+
+<style>
+.side{border-right:2px solid var(--ink);background:var(--soft)}
+.sideIn{padding:22px max(2vw,16px);display:flex;flex-direction:column;gap:16px}
+@media(min-width:901px){.sideIn{position:sticky;top:0;max-height:100vh;overflow:auto}}
+@media(max-width:900px){.side{border-right:0;border-bottom:2px solid var(--ink)}}
+.side h2{font-size:22px}
+.ref{font-variant-numeric:tabular-nums}
+.doc{background:var(--bg);border:1px solid var(--line);display:flex;align-items:center;gap:10px;padding:8px 10px;width:100%;text-align:left;cursor:pointer;min-height:52px}
+.doc:hover{border-color:var(--ink)}
+.doc img{width:40px;height:40px;object-fit:cover;flex:none;border:1px solid var(--line)}
+.doc .nm{flex:1;font-size:14px;font-weight:600;overflow-wrap:anywhere}
+.tag{font-size:12px;font-weight:700;padding:2px 8px;border:1.5px solid var(--ink);white-space:nowrap;background:var(--bg)}
+.open{font-size:13px;color:var(--mute);white-space:nowrap}
+.cc{all:unset;box-sizing:border-box;cursor:pointer;display:flex;flex-direction:column;gap:4px;padding:10px 12px;background:var(--bg);border:1px solid var(--line);border-left:6px solid var(--line)}
+.cc:hover{border-color:var(--ink);border-left-color:var(--ink)}.cc.sel{border-color:var(--ink);border-left-color:var(--red)}.cc:focus-visible{outline:3px solid var(--red)}
+.cc b{font-size:15px;line-height:1.25}
+.chips{display:flex;flex-wrap:wrap;gap:4px}.chip{font-size:12px;font-weight:700;padding:1px 6px;border:1.5px solid var(--line);white-space:nowrap}
+.chip.eleve{background:var(--red);border-color:var(--red);color:#fff}.chip.moyen{border-color:var(--red);color:var(--red)}.chip.st{background:var(--ink);border-color:var(--ink);color:var(--bg)}
+.need{list-style:none;margin:0;padding:0;border-top:1px solid var(--line)}
+.need li{display:grid;grid-template-columns:24px minmax(0,1fr) auto;gap:2px 10px;align-items:start;padding:9px 0;border-bottom:1px solid var(--line)}
+.need .ck{width:20px;height:20px;border:2px solid var(--mute);border-radius:50%;margin-top:2px;display:grid;place-items:center;font-size:12px;font-weight:900}
+.need li.on .ck{background:var(--ink);border-color:var(--ink);color:var(--bg)}
+.need .why{grid-column:2/4;font-size:13px;color:var(--mute)}
+.need b{font-size:15px}
+.drop{border:2px dashed var(--ink);padding:20px 14px;text-align:center;background:var(--bg);cursor:pointer;display:block}
+.drop.on{border-color:var(--red);background:var(--redsoft)}
+.drop b{display:block;font-size:16px}
+.fl{display:flex;flex-direction:column;gap:6px}
+.fi{display:flex;gap:8px;align-items:center;background:var(--bg);border:1px solid var(--line);padding:6px 8px}
+.fi img{width:40px;height:40px;object-fit:cover;flex:none}
+.fi .nm{flex:1;font-size:13px;font-weight:600;overflow-wrap:anywhere}
+.fi select{min-height:36px;border:1px solid var(--line);background:var(--bg);padding:0 4px;font-size:14px;max-width:130px}
+.x{border:0;background:none;font-size:22px;line-height:1;cursor:pointer;min-width:36px;min-height:36px;color:var(--mute)}
+textarea,.inp{width:100%;padding:10px;border:1px solid var(--line);background:var(--bg);font-size:16px}
+textarea{min-height:90px;resize:vertical}
+.inp{min-height:44px}
+.note{font-size:13px;color:var(--mute);border-left:3px solid var(--red);padding-left:10px;margin:0}
+.hint{font-size:13px;font-weight:600;margin:0}
+.hint.warn{color:var(--red)}
+details.more summary{cursor:pointer;font-weight:700;font-size:14px;min-height:36px;display:flex;align-items:center}
+</style>
+<div class="app mainfirst" id="app">
+<aside class="side" id="side" aria-label="Pièces du dossier"></aside>
+
+<style>
+main{padding:24px max(3vw,16px) 80px;display:flex;flex-direction:column;gap:28px}
+.head{display:flex;flex-wrap:wrap;gap:12px 20px;align-items:flex-end;justify-content:space-between}
+.status{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:800;padding:3px 10px;border:2px solid var(--ink)}
+.status.done{background:var(--ink);color:var(--bg)}.status.wait::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--red)}
+.verdict{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border-top:6px solid var(--ink)}
+.vc{all:unset;box-sizing:border-box;cursor:pointer;padding:14px 16px 16px;border-right:1px solid var(--line);display:flex;flex-direction:column}
+.vc:first-child{padding-left:0}.vc:last-child{border-right:0}
+.vc:hover .go{color:var(--red)}.vc:focus-visible{outline:3px solid var(--red)}
+.big{font-stretch:112%;font-weight:900;font-size:clamp(34px,4.6vw,54px);line-height:1;font-variant-numeric:tabular-nums;white-space:nowrap}
+.sub{font-weight:700;margin-top:6px}
+.go{font-size:13px;font-weight:700;color:var(--mute);margin-top:auto;padding-top:10px}
+.was{font-size:13px;color:var(--mute);text-decoration:line-through;font-weight:700}
+@media(max-width:640px){.verdict{grid-template-columns:minmax(0,1fr)}.vc{border-right:0;border-bottom:1px solid var(--line);padding-left:0}}
+.pic{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:24px}
+@media(max-width:760px){.pic{grid-template-columns:minmax(0,1fr)}}
+.sketch{all:unset;box-sizing:border-box;display:block;border:2px solid var(--ink);background:var(--soft);position:relative;min-height:240px;cursor:pointer}
+.sketch svg{display:block;width:100%;height:100%}
+.sketch .cap{position:absolute;left:10px;top:8px;font-size:12px;font-weight:700}
+.scale{display:flex;flex-direction:column;justify-content:center;gap:12px}
+.split{display:flex;height:52px;border:2px solid var(--ink)}
+.split div{display:flex;align-items:center;padding:0 12px;font-weight:900;font-size:19px;white-space:nowrap;overflow:hidden}
+.split .a{background:var(--ink);color:var(--bg)}.split .b{background:var(--red);color:#fff;justify-content:flex-end}
+.legend{display:flex;justify-content:space-between;font-size:13px;color:var(--mute);font-weight:600;gap:10px}
+.case{border-left:6px solid var(--red);padding:4px 0 4px 14px}
+.case b{font-size:19px;font-stretch:112%;display:block}
+.link{all:unset;cursor:pointer;font-size:13px;font-weight:700;text-decoration:underline}
+.meter{height:12px;border:2px solid var(--ink);position:relative}
+.meter i{position:absolute;inset:0 auto 0 0;background:var(--red)}
+</style>
+<main id="main" tabindex="-1"></main>
+</div>
+
+<style>
+.nav{position:sticky;top:0;z-index:5;background:var(--bg);display:flex;gap:4px;overflow-x:auto;border-bottom:2px solid var(--ink);margin:0 calc(-1*max(3vw,16px));padding:0 max(3vw,16px);scrollbar-width:none}
+.nav a{flex:none;padding:12px 12px 10px;font-weight:700;font-size:14px;color:var(--mute);text-decoration:none;border-bottom:4px solid transparent;white-space:nowrap}
+.nav a.act{color:var(--ink);border-color:var(--red)}
+.nav a .n{display:inline-block;min-width:18px;padding:0 5px;margin-left:4px;font-size:12px;background:var(--red);color:#fff;text-align:center}
+.sec{display:grid;grid-template-columns:190px minmax(0,1fr);gap:14px 32px;border-top:2px solid var(--ink);padding-top:16px;scroll-margin-top:60px}
+@media(max-width:760px){.sec{grid-template-columns:minmax(0,1fr)}}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th{text-align:left;font-size:13px;color:var(--mute);font-weight:700;border-bottom:2px solid var(--ink);padding:6px 10px 6px 0}
+td{border-bottom:1px solid var(--line);padding:9px 10px 9px 0;vertical-align:top}
+.num{white-space:nowrap;font-variant-numeric:tabular-nums}
+ul.ev{list-style:none;margin:0;padding:0}
+ul.ev li{padding:10px 0;border-bottom:1px solid var(--line);display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 16px;align-items:start}
+.src{all:unset;cursor:pointer;font-size:12px;font-weight:700;white-space:nowrap;border:1.5px solid var(--line);padding:2px 8px}
+.src:hover,.src:focus-visible{border-color:var(--ink)}.src::after{content:" ↗"}
+.src.plain{cursor:default}.src.plain::after{content:""}
+q{font-style:italic;quotes:"« " " »"}
+.sig{display:grid;grid-template-columns:76px minmax(0,1fr);gap:4px 14px;padding:12px 0;border-bottom:1px solid var(--line)}
+.lvl{font-size:12px;font-weight:800;padding:2px 6px;text-align:center;border:2px solid var(--red);color:var(--red);height:fit-content}
+.lvl.eleve{background:var(--red);color:#fff}.lvl.faible{border-color:var(--line);color:var(--mute)}
+.ok{font-weight:700}.no{font-weight:700;color:var(--red)}
+.chk{list-style:none;padding:0;margin:0}.chk li{padding:8px 0 8px 28px;border-bottom:1px solid var(--line);position:relative}
+.chk li::before{content:"✓";position:absolute;left:0;top:8px;font-weight:900}
+.todo li::before{content:"";width:12px;height:12px;border:2px solid var(--ink);top:13px;left:2px}
+.p{max-width:70ch;margin:0 0 10px}
+@media(max-width:600px){table{font-size:14px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:7em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:6.5em;margin-inline-start:-7em;white-space:normal;color:var(--mute);font-size:12px}.stack td:empty{display:none}}
+.val{background:var(--soft);border:2px solid var(--ink);padding:18px;display:flex;flex-direction:column;gap:14px}
+.acts{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.fix{display:flex;flex-direction:column;gap:10px;border-top:1px solid var(--line);padding-top:14px}
+.seg{display:flex;border:2px solid var(--ink);width:fit-content}
+.seg label{min-height:40px;padding:0 16px;display:flex;align-items:center;font-weight:800;cursor:pointer}
+.seg input{position:absolute;opacity:0}
+.seg input:checked+span{background:var(--ink);color:var(--bg)}
+.seg span{padding:10px 16px}.seg label{padding:0}.seg input:focus-visible+span{outline:3px solid var(--red);outline-offset:-3px}
+.log{list-style:none;margin:0;padding:0;font-size:14px}.log li{padding:6px 0;border-top:1px solid var(--line)}
+.prog{border:2px solid var(--ink);padding:24px;display:flex;flex-direction:column;gap:16px;max-width:640px}
+.steps{list-style:none;margin:0;padding:0}
+.steps li{display:flex;gap:12px;align-items:center;padding:8px 0;color:var(--mute);font-weight:600}
+.steps li i{width:20px;height:20px;border:2px solid var(--line);border-radius:50%;flex:none;display:grid;place-items:center;font-style:normal;font-size:12px;font-weight:900}
+.steps li.done{color:var(--ink)}.steps li.done i{background:var(--ink);border-color:var(--ink);color:var(--bg)}
+.steps li.now{color:var(--ink)}.steps li.now i{border-color:var(--red);border-top-color:transparent;animation:spin 1s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.err{border:2px solid var(--red);padding:14px 16px;background:var(--redsoft);display:flex;gap:12px;align-items:center;justify-content:space-between}
+.how{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0;border-top:6px solid var(--ink)}
+.how>div{padding:16px 16px 16px 0;border-right:1px solid var(--line);margin-right:16px}.how>div:last-child{border-right:0}
+.how .big{font-size:44px;color:var(--red)}
+@media(max-width:640px){.how{grid-template-columns:minmax(0,1fr)}.how>div{border-right:0;border-bottom:1px solid var(--line);margin:0}}
+.bareme summary{cursor:pointer;font-weight:800;font-stretch:112%;font-size:20px;min-height:44px;display:flex;align-items:center}
+.pill{display:inline-block;font-weight:800;font-size:13px;padding:2px 8px;border:2px solid var(--ink);white-space:nowrap}
+.pill.r{background:var(--red);border-color:var(--red);color:#fff}
+tr.hit td{background:var(--redsoft)}
+.drawer{position:fixed;inset:0;z-index:20;display:flex;justify-content:flex-end;background:rgb(0 0 0/.35)}
+.drawer[hidden]{display:none}
+.panel{width:min(520px,100%);height:100%;background:var(--bg);border-left:2px solid var(--ink);display:flex;flex-direction:column;animation:in .18s ease-out}
+@keyframes in{from{transform:translateX(30px);opacity:0}}
+.panel header{display:flex;gap:12px;align-items:center;padding:14px 16px;border-bottom:2px solid var(--ink)}
+.panel header h2{font-size:20px;flex:1}
+.panel .body{overflow:auto;padding:16px;display:flex;flex-direction:column;gap:12px}
+.panel pre{white-space:pre-wrap;font:15px/1.6 Manrope,sans-serif;margin:0}
+.panel img{width:100%;border:1px solid var(--line)}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:12px 18px;font-weight:700;z-index:30;max-width:90vw}
+.toast[hidden]{display:none}
+</style>
+<style>
+/* Thème clair « produit » : fond gris très clair, cartes blanches, couleurs sémantiques */
+:root,:root[data-theme=dark],:root[data-theme=light]{color-scheme:light;--bg:#fff;--ink:#141821;--mute:#5f6673;--line:#e6e8ec;--soft:#f4f5f7;--app:#f3f4f6;--red:#d9042b;--redsoft:#fdecef;--green:#13795b;--greensoft:#e5f4ec;--amber:#a85a00;--ambersoft:#fdf1df;--sh:0 1px 2px rgb(16 24 40/.05),0 6px 20px rgb(16 24 40/.06);--r:14px}
+body{background:var(--app)}
+h1,h2,h3{font-stretch:104%}
+.btn{border:1px solid var(--line);border-radius:10px;box-shadow:0 1px 2px rgb(16 24 40/.06)}
+.btn.pri{background:var(--ink);border-color:var(--ink);color:#fff}.btn.red{background:var(--red);border-color:var(--red)}
+.btn.ghost{box-shadow:none}
+.bar{background:#fff;border-top:0;border-bottom:1px solid var(--line);padding-block:14px}
+.logo b{font-stretch:110%;display:flex;align-items:center;gap:10px}
+.logo b::before{content:"";width:22px;height:22px;border-radius:7px;background:linear-gradient(135deg,var(--red) 50%,var(--ink) 50%)}
+.modes{border:1px solid var(--line);border-radius:12px;padding:3px;background:var(--soft)}
+.tab{border-radius:9px;color:var(--mute)}.tab[aria-pressed=true]{background:#fff;color:var(--ink);box-shadow:0 1px 3px rgb(16 24 40/.12)}
+.intro{background:#fff;border-bottom:1px solid var(--line)}.intro b{color:var(--red)}
+.side{background:#fff;border-right:1px solid var(--line)}
+@media(max-width:900px){.side{border-bottom:1px solid var(--line)}.app.mainfirst .side{border-top:1px solid var(--line)}}
+.doc,.cc,.fi{border-radius:10px;border:1px solid var(--line)}
+.doc:hover,.cc:hover{border-color:#c9ced6}
+.cc{border-left:1px solid var(--line)}.cc:hover{border-left-color:#c9ced6}
+.cc.sel{border-color:var(--red);background:#fff8f9;box-shadow:inset 4px 0 0 var(--red)}
+.tag{border:0;border-radius:6px;background:var(--soft);color:var(--ink)}
+.chip{border:0;border-radius:999px;background:var(--soft);padding:2px 8px}
+.chip.eleve{background:var(--redsoft);color:var(--red)}.chip.moyen{background:var(--ambersoft);color:var(--amber);border:0}.chip.faible{background:var(--greensoft);color:var(--green)}.chip.st{background:var(--greensoft);color:var(--green)}
+.drop{border:1.5px dashed #c4c9d2;border-radius:12px;background:var(--soft)}.drop.on{border-color:var(--red);background:var(--redsoft)}
+.need{border-top:0}.need li{border-bottom:1px solid var(--line)}
+.need li.on .ck{background:var(--green);border-color:var(--green);color:#fff}
+textarea,.inp{border-radius:10px}
+main{gap:18px}
+.status{border:0;border-radius:999px;background:var(--ambersoft);color:var(--amber);padding:4px 12px}.status.wait::before{background:var(--amber)}
+.status.done{background:var(--greensoft);color:var(--green)}
+.verdict{border-top:0;gap:14px}
+.vc,.vc:first-child{background:#fff;border-radius:var(--r);box-shadow:var(--sh);padding:18px 20px;border:0;border-top:4px solid var(--ink)}
+.vc.t-couvert{border-top-color:var(--green)}.vc.t-couvert .big{color:var(--green)}
+.vc.t-non_couvert,.vc.t-eleve{border-top-color:var(--red)}.vc.t-non_couvert .big,.vc.t-eleve .big{color:var(--red)}
+.vc.t-indetermine,.vc.t-moyen{border-top-color:var(--amber)}.vc.t-indetermine .big,.vc.t-moyen .big{color:var(--amber)}
+.vc.t-faible{border-top-color:var(--green)}.vc.t-faible .big{color:var(--green)}
+.vc.t-moyen .sub{color:var(--amber)!important}.vc.t-eleve .sub{color:var(--red)!important}
+.vc.t-couvert .big,.vc.t-non_couvert .big,.vc.t-indetermine .big{font-size:clamp(28px,3.3vw,44px);white-space:normal;line-height:1.05}
+.vc:hover{box-shadow:0 2px 4px rgb(16 24 40/.06),0 10px 28px rgb(16 24 40/.10)}
+@media(max-width:640px){.vc,.vc:first-child{border-bottom:0;padding:16px 18px}}
+.pic{background:#fff;border-radius:var(--r);box-shadow:var(--sh);padding:20px}
+.sketch{border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--soft)}
+.split{border:0;border-radius:10px;overflow:hidden;height:48px}
+.case{border-left-width:4px;border-radius:2px}
+.meter{border:0;background:#eceef2;border-radius:999px;height:10px;overflow:hidden}.meter i{border-radius:999px}
+.nav{background:rgb(243 244 246/.92);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+.sec{background:#fff;border-radius:var(--r);box-shadow:var(--sh);border-top:0;padding:22px 24px;grid-template-columns:170px minmax(0,1fr)}
+.sec>h2{font-size:21px}
+@media(max-width:760px){.sec{grid-template-columns:minmax(0,1fr);padding:18px}}
+th{border-bottom:1px solid var(--line)}
+.ok{color:var(--green)}
+.src{border:1px solid var(--line);border-radius:999px;background:var(--soft);padding:3px 10px}.src:hover,.src:focus-visible{border-color:var(--ink);background:#fff}
+.lvl{border:0;border-radius:6px;padding:3px 6px}.lvl.eleve{background:var(--red);color:#fff}.lvl.moyen{background:var(--ambersoft);color:var(--amber)}.lvl.faible{background:var(--soft);color:var(--mute)}
+.chk li::before{color:var(--green)}
+.todo li::before{border:2px solid #b8bec8;border-radius:4px}
+.val{background:var(--soft);border:1px solid var(--line);border-radius:12px}
+.seg{border:1px solid var(--line);border-radius:10px;overflow:hidden;background:#fff}
+.how{border-top:0;background:#fff;border-radius:var(--r);box-shadow:var(--sh);padding:8px 20px}
+.prog{background:#fff;border:0;border-radius:var(--r);box-shadow:var(--sh)}
+.steps li.done i{background:var(--green);border-color:var(--green)}
+.err{border:1px solid var(--red);border-radius:12px}
+.bareme{display:block}
+.pill{border:0;border-radius:6px;background:var(--soft)}.pill.r{background:var(--redsoft);color:var(--red)}
+tr.hit td{background:#fff8f9}
+.drawer{background:rgb(20 24 33/.35)}
+.panel{border-left:0;box-shadow:-10px 0 40px rgb(16 24 40/.18)}.panel header{border-bottom:1px solid var(--line)}
+.panel .body>div{border:1px solid var(--line)!important;border-radius:12px;overflow:hidden}
+.panel img{border-radius:10px}
+.toast{border-radius:12px;box-shadow:var(--sh)}
+.empty{border-radius:var(--r)}
+</style>
+<style>
+/* Couche « plus belle » : hero sombre, jauges, icônes */
+body{background:linear-gradient(180deg,#eceef3 0,#f4f5f8 420px)}
+h1,h2,h3{font-weight:800;letter-spacing:-.02em}
+.big{font-weight:800;letter-spacing:-.03em}
+.logo b{font-weight:800;letter-spacing:-.02em}
+.hero{position:relative;overflow:hidden;border-radius:22px;padding:26px 26px 24px;display:flex;flex-direction:column;gap:22px;color:#fff;
+ background:radial-gradient(90% 120% at 100% 0%,rgb(217 4 43/.55) 0%,transparent 55%),radial-gradient(60% 80% at 0% 100%,rgb(80 90 120/.35) 0%,transparent 60%),#141821;box-shadow:0 24px 60px rgb(20 24 33/.28)}
+.hero::before{content:"";position:absolute;inset:0;background:repeating-linear-gradient(135deg,rgb(255 255 255/.035) 0 1px,transparent 1px 14px);pointer-events:none}
+.hero>*{position:relative}
+.hero h1{color:#fff}.hero .lab,.hero .small.mute{color:rgb(255 255 255/.68)}
+.hero .btn{background:rgb(255 255 255/.1);border-color:rgb(255 255 255/.18);color:#fff;box-shadow:none}
+.hero .btn:hover{background:rgb(255 255 255/.18);filter:none}
+.hero .btn.pri{background:#fff;color:var(--ink);border-color:#fff}
+.hero .status{background:rgb(255 255 255/.12);color:#fff}.hero .status.wait::before{background:#ffb347}
+.hero .status.done{background:#1f9d6f;color:#fff}
+.hero .vc .lab{color:var(--mute)}.hero .vc .go{color:var(--mute)}.hero .vc:hover .go{color:var(--red)}
+.hero .vc{color:var(--ink);box-shadow:0 8px 24px rgb(0 0 0/.18)}
+.bigrow{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.ring{width:52px;height:52px;flex:none;color:var(--ink)}
+.vc.t-couvert .ring,.vc.t-faible .ring{color:var(--green)}.vc.t-non_couvert .ring,.vc.t-eleve .ring{color:var(--red)}.vc.t-moyen .ring,.vc.t-indetermine .ring{color:var(--amber)}
+svg.ring[viewBox="0 0 24 24"]{width:44px;height:44px}
+.ic{width:20px;height:20px;display:block}
+.hi{width:40px;height:40px;border-radius:12px;display:grid;place-items:center;background:var(--soft);color:var(--ink);margin-bottom:12px}
+.hi.t-couvert,.hi.t-faible{background:var(--greensoft);color:var(--green)}.hi.t-non_couvert,.hi.t-eleve{background:var(--redsoft);color:var(--red)}.hi.t-moyen,.hi.t-indetermine{background:var(--ambersoft);color:var(--amber)}
+@media(max-width:760px){.sec>h2{display:flex;align-items:center;gap:12px}.sec>h2 .hi{margin:0}}
+.dic{width:36px;height:36px;border-radius:10px;background:var(--soft);display:grid;place-items:center;flex:none;color:var(--ink)}
+.doc .nm{font-weight:700}
+.doc:hover .dic{background:var(--ink);color:#fff}
+.open{font-weight:600}
+.cc{transition:box-shadow .15s,border-color .15s}
+.cc.sel{background:linear-gradient(90deg,#fff3f5,#fff)}
+.side .lab{text-transform:none;letter-spacing:0}
+.pic{gap:28px;padding:22px}
+.sketch{background:linear-gradient(180deg,#f7f8fa,#eef0f4)}
+.split .a{background:#141821}.split .b{background:linear-gradient(90deg,#e0062f,#b80325)}
+.nav{border-radius:14px;margin:0;padding:0 8px;border:1px solid var(--line);top:8px;box-shadow:0 4px 14px rgb(16 24 40/.06)}
+.nav a{border-bottom-width:3px}
+.sec{transition:box-shadow .2s}
+.how>div .big{background:linear-gradient(135deg,var(--red),#7a0218);-webkit-background-clip:text;background-clip:text;color:transparent}
+.intro{background:linear-gradient(90deg,#fff,#fff6f7)}
+</style>
+<style>
+/* Couche 3 : logo balance, frise, fiches véhicules, animations */
+.logo b::before{display:none}
+.mark{width:30px;height:30px;border-radius:9px;display:grid;place-items:center;background:linear-gradient(135deg,#e0062f,#8d0220);box-shadow:0 4px 12px rgb(217 4 43/.35)}
+.mark svg{width:19px;height:19px}
+.qh{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:2px}.qh h2{font-size:19px}
+.qn{font-size:12px;font-weight:800;background:var(--ink);color:#fff;border-radius:999px;padding:3px 10px;white-space:nowrap}
+.card{background:#fff;border-radius:var(--r);box-shadow:var(--sh);padding:20px 22px}
+.tlr{list-style:none;margin:0;padding:0;display:flex;align-items:flex-start}
+.tlr .ev{flex:1 1 0;display:flex;flex-direction:column;gap:2px;position:relative;min-width:0;padding-right:10px}
+.tlr .ev.last{flex:0 0 auto;padding-right:0}
+.tlr .ev:not(.last)::after{content:"";position:absolute;left:20px;right:6px;top:6px;height:2px;background:#d5d9e0}
+.tlr .ev.hn::after{background:repeating-linear-gradient(90deg,var(--red) 0 6px,transparent 6px 10px)}
+.tlr .ev i{width:14px;height:14px;border-radius:50%;background:#fff;border:3px solid var(--ink);margin-bottom:10px;position:relative;z-index:1}
+.tlr .ev.acc i{width:18px;height:18px;margin:-2px 0 8px -2px;background:var(--ink)}
+.tlr .ev.hot i{border-color:var(--red)}.tlr .ev.hot.acc i{background:var(--red)}
+.tlr em{position:absolute;top:-16px;left:calc(50% + 4px);transform:translateX(-50%);font-style:normal;font-size:11px;font-weight:800;color:var(--mute);background:#fff;padding:0 6px;white-space:nowrap}
+.tlr .hn em{color:var(--red)}
+.tlr .ev b{font-size:13px;white-space:nowrap}.tlr .ev span{font-size:13px;color:var(--mute);line-height:1.35}
+.tlr .ev.hot span{color:var(--red);font-weight:600}
+@media(max-width:700px){.tlr{flex-direction:column}.tlr .ev{padding:0 0 26px 28px}.tlr .ev.last{padding-bottom:0}.tlr .ev i{position:absolute;left:0;top:2px;margin:0}.tlr .ev.acc i{left:-2px;top:0;margin:0}
+ .tlr .ev:not(.last)::after{left:6px;right:auto;top:20px;bottom:2px;width:2px;height:auto}.tlr .ev.hn::after{background:repeating-linear-gradient(180deg,var(--red) 0 6px,transparent 6px 10px)}
+ .tlr em{top:auto;bottom:4px;left:16px;transform:none;padding:0 4px}}
+.vg{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;margin:6px 0 4px}
+.veh{border:1px solid var(--line);border-radius:12px;padding:14px 16px;background:linear-gradient(180deg,#fafbfc,#fff)}
+.vh{display:flex;gap:12px;align-items:center;margin-bottom:10px}
+.vbadge{width:36px;height:36px;border-radius:10px;display:grid;place-items:center;font-weight:800;background:var(--ink);color:#fff;flex:none}
+.vb .vbadge{background:var(--red)}
+.veh dl{margin:0;display:grid;grid-template-columns:80px minmax(0,1fr);gap:6px 10px;font-size:14px}
+.veh dt{color:var(--mute);font-size:13px}.veh dd{margin:0}
+.sig{border:0;border-radius:12px;background:var(--soft);padding:14px;margin-top:10px;grid-template-columns:72px minmax(0,1fr)}
+.sig:has(.lvl.eleve){background:#fff4f6}
+@keyframes up{from{opacity:0;transform:translateY(10px)}}
+@keyframes rd{from{stroke-dasharray:0 100}}
+main.anim>*{animation:up .45s cubic-bezier(.2,.7,.2,1) both}
+main.anim>*:nth-child(2){animation-delay:.06s}main.anim>*:nth-child(3){animation-delay:.12s}main.anim>*:nth-child(4){animation-delay:.18s}main.anim>*:nth-child(n+5){animation-delay:.22s}
+main.anim .vc{animation:up .5s cubic-bezier(.2,.7,.2,1) both}main.anim .vc:nth-child(2){animation-delay:.08s}main.anim .vc:nth-child(3){animation-delay:.16s}
+main.anim .ring circle+circle{animation:rd 1s .2s cubic-bezier(.2,.7,.2,1) both}
+main.anim .split div{transition:none;animation:grow .8s .2s cubic-bezier(.2,.7,.2,1) both}@keyframes grow{from{flex-basis:0;width:0}}
+</style>
+<div class="drawer" id="drawer" hidden><div class="panel" role="dialog" aria-modal="true" aria-labelledby="dTitle">
+  <header><span class="tag" id="dRole"></span><h2 id="dTitle"></h2><button class="x" id="dX" aria-label="Fermer">×</button></header>
+  <div class="body" id="dBody"></div>
+</div></div>
+<div class="toast" id="toast" role="status" hidden></div>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+
+<script>
+{
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const $=id=>document.getElementById(id);
+
+/* ---------- Barème de travail : 20 cas (à remplacer par le barème officiel) ---------- */
+const CASES=[
+['C01','Même sens, même file','Choc à l’arrière','Le véhicule qui heurte l’arrière d’un autre circulant dans le même sens et sur la même file est responsable.','100 % heurtant'],
+['C02','Même sens, files différentes','Changement de file','Le véhicule qui change de file et heurte (ou est heurté par) un véhicule circulant sur la file qu’il rejoint est responsable.','100 % changeant'],
+['C03','Même sens, files différentes','Changements de file simultanés','Deux véhicules changent de file en même temps et se heurtent.','50 / 50'],
+['C04','Même sens','Dépassement','Le véhicule qui dépasse et heurte le véhicule dépassé, sans que celui-ci ait changé de file, est responsable.','100 % dépassant'],
+['C05','Même sens','Dépassement d’un véhicule tournant à gauche','Le dépassé tourne à gauche pendant que l’autre le dépasse ; faute partagée.','50 / 50'],
+['C06','Stationnement','Sortie de stationnement','Le véhicule qui quitte un stationnement et heurte un véhicule en circulation est responsable.','100 % sortant'],
+['C07','Stationnement','Manœuvre pour se garer','Le véhicule qui manœuvre pour se garer et heurte un véhicule en circulation est responsable.','100 % manœuvrant'],
+['C08','Stationnement','Véhicule en stationnement heurté','Le véhicule qui heurte un véhicule à l’arrêt ou en stationnement régulier est responsable.','100 % heurtant'],
+['C09','Stationnement','Ouverture de portière','Le conducteur ou passager qui ouvre une portière sur un véhicule en circulation engage la responsabilité de son véhicule.','100 % ouvrant'],
+['C10','Sens inverses','Empiétement sur l’axe médian','Le véhicule qui empiète sur la moitié gauche de la chaussée est responsable.','100 % empiétant'],
+['C11','Sens inverses','Empiétement non établi ou des deux','Position des véhicules sur la chaussée non prouvée, ou empiétement réciproque.','50 / 50'],
+['C12','Sens inverses','Virage à gauche','Le véhicule qui tourne à gauche et coupe la trajectoire d’un véhicule venant en sens inverse est responsable.','100 % tournant'],
+['C13','Intersection','Priorité à droite non respectée','À une intersection sans signalisation, le véhicule venant de gauche est responsable.','100 % venant de gauche'],
+['C14','Intersection','Stop ou cédez-le-passage non respecté','Le véhicule soumis à un STOP ou à un cédez-le-passage qui s’engage et heurte un véhicule prioritaire est responsable.','100 % non prioritaire'],
+['C15','Intersection','Feu rouge contesté','Chaque conducteur affirme être passé au vert, sans témoin ni élément objectif.','50 / 50'],
+['C16','Intersection','Feu rouge établi','Le véhicule qui franchit un feu rouge (établi par témoin, PV ou aveu) est responsable.','100 % franchissant'],
+['C17','Giratoire','Entrée dans un giratoire','Le véhicule qui entre dans un giratoire signalé et heurte un véhicule circulant sur l’anneau est responsable.','100 % entrant'],
+['C18','Accès','Sortie d’un lieu non ouvert à la circulation','Le véhicule qui sort d’un parking, d’une station-service ou d’un chemin privé est responsable.','100 % sortant'],
+['C19','Manœuvres','Marche arrière','Le véhicule effectuant une marche arrière est responsable.','100 % reculant'],
+['C20','Manœuvres','Demi-tour','Le véhicule effectuant un demi-tour est responsable.','100 % manœuvrant']
+];
+
+/* ---------- Dossier exemple (fictif) ---------- */
+const SAMPLE_DOCS=[
+{name:'Constat amiable (recto).jpg',role:'Constat',text:`CONSTAT AMIABLE D'ACCIDENT AUTOMOBILE
+Date : 14/11/2026 — Heure : 21h40 — Lieu : Casablanca, intersection boulevard Ghandi / rue des Orangers
+Blessés : non — Témoins : aucun
+VÉHICULE A — Conducteur : Youssef Alaoui — Dacia Logan 2021 — Immat. 48213-A-1 — Assureur : Assureur démo, police AUT-2026-118452
+VÉHICULE B — Conductrice : Nadia Berrada — Peugeot 208 2019 — Immat. 77102-B-6 — Assureur : Compagnie Atlas, police AT-55-09311
+Cases cochées A : « circulait » (seule case)
+Cases cochées B : « venait de droite » (dans un carrefour)
+Point de choc A : avant droit — Point de choc B : avant
+Dégâts apparents A : aile et portière avant droites, rétroviseur droit
+Dégâts apparents B : pare-chocs avant, capot
+Observations B : « Je venais de droite, A ne m'a pas laissé passer. »
+Observations A : néant
+Signatures : A et B`},
+{name:'Croquis.jpg',role:'Croquis',text:`Croquis dessiné au verso du constat :
+- Boulevard Ghandi à 2×2 voies, sens de circulation indiqués.
+- Rue des Orangers débouchant à droite de A, avec un panneau STOP dessiné à l'entrée du carrefour (côté B).
+- A circule tout droit sur le boulevard (flèche gauche → droite).
+- B sort de la rue des Orangers et s'engage sur le boulevard.
+- Point de choc : avant de B contre le flanc avant droit de A, au milieu du carrefour.`},
+{name:'Photos dégâts (4).jpg',role:'Photo dégâts',text:`4 photographies du véhicule A :
+1. Vue d'ensemble côté droit : enfoncement aile avant droite et portière avant droite.
+2. Gros plan rétroviseur droit arraché.
+3. Rayures horizontales à hauteur de pare-chocs (≈ 45 cm du sol), traces de peinture blanche.
+4. Vue du compteur : 61 240 km.
+Les photos sont prises en plein jour.`},
+{name:'Déclaration assuré.pdf',role:'Déclaration',text:`Déclaration de sinistre — reçue le 18/11/2026
+Je soussigné Youssef Alaoui déclare avoir été percuté le 14/11/2026 vers 19h30 alors que je circulais sur le boulevard Ghandi. Un véhicule Peugeot 208 blanc est sorti de la rue des Orangers sans marquer l'arrêt au STOP et m'a heurté sur le côté droit. La conductrice a indiqué qu'elle venait de droite. Je conteste : il y a un STOP sur sa voie.
+Devis garage joint : 14 800 MAD TTC.`},
+{name:'Contrat et avenants.pdf',role:'Contrat',text:`CONDITIONS PARTICULIÈRES — Police AUT-2026-118452 — Assuré : Youssef Alaoui
+Véhicule : Dacia Logan 2021, 48213-A-1 — Usage : tourisme, trajet travail
+Période : du 01/03/2026 au 28/02/2027 — Prime annuelle réglée (quittance du 01/03/2026)
+Garanties : Responsabilité civile ; Défense et recours (plafond 20 000 MAD) ; Bris de glace (plafond 6 000 MAD, sans franchise) ; Incendie ; Vol ; Dommages collision (ajoutée par avenant n°2 du 02/11/2026).
+Art. 7.4 — Dommages collision : « L'assureur garantit les dommages subis par le véhicule assuré en cas de collision avec un véhicule identifié, dans la limite de 30 000 MAD, sous déduction d'une franchise de 10 % du montant des dommages avec un minimum de 2 000 MAD. »
+Art. 7.6 — « La franchise n'est pas appliquée lorsque la responsabilité de l'assuré n'est pas engagée et que le tiers est identifié et assuré. »
+Art. 12 — Exclusions : « Sont exclus les dommages survenus lorsque le conducteur n'est pas titulaire d'un permis de conduire en état de validité, lorsqu'il conduit en état d'ivresse, ou lorsque le véhicule est utilisé pour le transport rémunéré de personnes. »`}
+];
+
+const SAMPLE_RESULT={
+ref:'SIN-2026-11-0847',
+resume:{titre:'Collision en intersection — Casablanca, bd Ghandi / rue des Orangers',date:'14/11/2026, 21h40 (constat)',lieu:'Casablanca, intersection boulevard Ghandi / rue des Orangers',
+texte:'Le véhicule A (assuré) circulait tout droit sur le boulevard Ghandi. Le véhicule B est sorti de la rue des Orangers, signalée par un panneau STOP sur le croquis, et a heurté A sur son flanc avant droit. Aucun blessé, aucun témoin. B soutient qu’elle venait de droite et avait la priorité.',
+vehicules:[{role:'A (assuré)',conducteur:'Youssef Alaoui',vehicule:'Dacia Logan 2021 · 48213-A-1',assureur:'Assureur démo',degats:'Aile et portière avant droites, rétroviseur droit — devis 14 800 MAD'},
+{role:'B (tiers)',conducteur:'Nadia Berrada',vehicule:'Peugeot 208 2019 · 77102-B-6',assureur:'Compagnie Atlas',degats:'Pare-chocs avant, capot'}],
+faits:['A circule sur la voie principale (case « circulait »).','B débouche d’une voie munie d’un STOP (croquis).','B coche « venait de droite » et invoque la priorité à droite.','Choc avant de B contre le côté avant droit de A, au centre du carrefour.']},
+responsabilite:{cas_id:'C14',cas_titre:'Stop ou cédez-le-passage non respecté',verdict:'non_responsable',taux_A:0,confiance:88,
+justification:'La priorité à droite invoquée par B (cas C13) ne s’applique pas : la voie de B est régie par un panneau STOP, ce qui fait de A le véhicule prioritaire. Le point de choc (avant de B contre le flanc droit de A) est cohérent avec un véhicule qui s’engage sans s’arrêter. Le cas C14 attribue 100 % de responsabilité au véhicule non prioritaire.',
+elements:[{source:'Croquis',constat:'Panneau STOP dessiné à l’entrée de la rue des Orangers, côté B.'},{source:'Constat · cases',constat:'A : « circulait » ; B : « venait de droite ». Aucune case de manœuvre fautive cochée par A.'},{source:'Constat · points de choc',constat:'Avant de B contre avant droit de A : B a pénétré dans la trajectoire de A.'},{source:'Constat · observations B',constat:'B invoque la priorité à droite, écartée par la signalisation.'}],
+alternative:'Si le panneau STOP n’existait pas en réalité, le cas C13 s’appliquerait et A deviendrait responsable à 100 %. La présence du panneau est donc le point décisif à confirmer.'},
+couverture:{statut:'couvert',periode:'01/03/2026 → 28/02/2027 · prime réglée',
+synthese:'Contrat en vigueur le jour du sinistre. A n’étant pas responsable et le tiers étant identifié et assuré, A est indemnisé par son propre assureur dans le cadre de la convention d’indemnisation directe, puis recours contre Compagnie Atlas. Aucune franchise ne s’applique (art. 7.6).',
+garanties:[{nom:'Dommages collision',applicable:true,plafond:'30 000 MAD',franchise:'Non appliquée (art. 7.6)',clause:'L\'assureur garantit les dommages subis par le véhicule assuré en cas de collision avec un véhicule identifié… (art. 7.4)'},
+{nom:'Défense et recours',applicable:true,plafond:'20 000 MAD',franchise:'—',clause:'Défense et recours (plafond 20 000 MAD) — conditions particulières'},
+{nom:'Responsabilité civile',applicable:false,plafond:'Réglementaire',franchise:'—',clause:'Non mobilisée : la responsabilité de A n’est pas engagée.'},
+{nom:'Bris de glace',applicable:false,plafond:'6 000 MAD',franchise:'Aucune',clause:'Aucun vitrage endommagé selon les photos.'}],
+exclusions:[{exclusion:'Permis non valide',statut:'a_verifier',clause:'n\'est pas titulaire d\'un permis de conduire en état de validité (art. 12)',note:'Copie du permis de A non fournie.'},
+{exclusion:'Conduite en état d’ivresse',statut:'non_applicable',clause:'lorsqu\'il conduit en état d\'ivresse (art. 12)',note:'Aucun élément au dossier.'},
+{exclusion:'Transport rémunéré',statut:'non_applicable',clause:'utilisé pour le transport rémunéré de personnes (art. 12)',note:'Usage déclaré : tourisme, trajet travail.'}]},
+fraude:{score:38,niveau:'moyen',
+signaux:[{gravite:'moyen',signal:'Garantie souscrite 12 jours avant le sinistre',source:'Contrat · avenant n°2',detail:'La garantie Dommages collision a été ajoutée le 02/11/2026. Signal atténué : A n’étant pas responsable, l’indemnisation passe par la convention et le recours.'},
+{gravite:'moyen',signal:'Écart d’horaire de deux heures',source:'Constat vs déclaration',detail:'21h40 sur le constat signé, « vers 19h30 » dans la déclaration de l’assuré.'},
+{gravite:'faible',signal:'Photos prises de jour pour un accident de nuit',source:'Photos dégâts',detail:'Probablement prises le lendemain. À confirmer, sans gravité si c’est le cas.'}],
+conformes:['Dégâts de A cohérents avec le point de choc et le croquis.','Traces de peinture blanche compatibles avec la Peugeot 208 blanche de B.','Constat signé par les deux conducteurs, déclaration reçue dans le délai.'],
+recommandation:'Pas d’expertise contradictoire nécessaire à ce stade. Demander à l’assuré de confirmer l’heure et le motif de l’avenant du 02/11.'},
+a_verifier:['Confirmer la présence du panneau STOP rue des Orangers (photo du lieu).','Obtenir la copie du permis de conduire de A.','Faire confirmer l’heure exacte de l’accident.','Faire valider le devis de 14 800 MAD par un expert si le seuil interne est dépassé.'],
+prochaine_etape:'Valider 0 % de responsabilité pour A, indemniser au titre de la convention et ouvrir le recours contre Compagnie Atlas.'
+};
+
+
+/* ---------- Croquis exemple ---------- */
+const SKETCH=`<svg viewBox="0 0 420 260" role="img" aria-label="Croquis : A circule sur le boulevard, B sort de la rue des Orangers malgré le STOP">
+<rect width="420" height="260" fill="none"/>
+<rect x="0" y="70" width="420" height="96" fill="var(--line)"/>
+<line x1="0" y1="118" x2="420" y2="118" stroke="var(--bg)" stroke-width="3" stroke-dasharray="14 10"/>
+<rect x="250" y="166" width="70" height="94" fill="var(--line)"/>
+<line x1="250" y1="172" x2="320" y2="172" stroke="var(--ink)" stroke-width="4"/>
+<g transform="translate(336 182)"><polygon points="-11,-26 11,-26 26,-11 26,11 11,26 -11,26 -26,11 -26,-11" transform="scale(.62)" fill="var(--red)"/><text y="4" text-anchor="middle" font-size="9" font-weight="900" fill="#fff">STOP</text></g>
+<g><rect x="168" y="128" width="62" height="28" rx="5" fill="var(--ink)"/><text x="199" y="147" text-anchor="middle" font-size="16" font-weight="900" fill="var(--bg)">A</text>
+<path d="M40 142 H150" stroke="var(--ink)" stroke-width="3"/><path d="M150 142 l-10 -6 v12z" fill="var(--ink)"/></g>
+<g><rect x="271" y="160" width="28" height="56" rx="5" fill="var(--red)"/><text x="285" y="194" text-anchor="middle" font-size="16" font-weight="900" fill="#fff">B</text>
+<path d="M285 252 V226" stroke="var(--red)" stroke-width="3"/><path d="M285 222 l-6 10 h12z" fill="var(--red)"/></g>
+<g transform="translate(250 150)" fill="none" stroke="var(--red)" stroke-width="3"><path d="M-9 -9 L9 9 M9 -9 L-9 9 M0 -12 V12 M-12 0 H12"/></g>
+<text x="10" y="62" font-size="12" font-weight="700" fill="var(--mute)">Bd Ghandi</text>
+<text x="242" y="250" text-anchor="end" font-size="12" font-weight="700" fill="var(--mute)">Rue des Orangers</text>
+</svg>`;
+
+
+/* ---------- Dossiers exemples supplémentaires (fictifs) ---------- */
+const DOCS2=[
+{name:'Constat amiable.jpg',role:'Constat',text:`CONSTAT AMIABLE D'ACCIDENT AUTOMOBILE
+Date : 03/11/2026 — Heure : 23h15 — Lieu : Rabat, avenue des Palmiers, au feu tricolore
+Blessés : non — Témoins : aucun
+VÉHICULE A — Conducteur : Mehdi Kettani — Hyundai i10 2017 — Immat. 30551-A-1 — Adresse : 14 rue Ibn Khaldoun, Rabat — Assureur : Assureur démo, police AUT-2026-131907
+VÉHICULE B — Conducteur : Omar Kettani — Renault Clio 2015 — Immat. 10984-D-1 — Adresse : 14 rue Ibn Khaldoun, Rabat — Assureur : Mutuelle Horizon, police MH-7781-02
+Cases cochées A : « en stationnement / à l'arrêt »
+Cases cochées B : « heurtait l'arrière de l'autre véhicule qui roulait dans le même sens et sur une même file »
+Point de choc A : arrière — Point de choc B : avant
+Observations : néant
+Signatures : A et B`},
+{name:'Croquis.jpg',role:'Croquis',text:`Croquis :
+- Avenue à une file par sens.
+- A à l'arrêt au feu rouge.
+- B arrive derrière A et le percute à l'arrière.`},
+{name:'Photos dégâts (3).jpg',role:'Photo dégâts',text:`3 photographies :
+1. Véhicule A : pare-chocs arrière enfoncé, hayon éraflé.
+2. Gros plan du hayon de A : traces de rouille au fond des éraflures.
+3. Véhicule B : pare-chocs avant presque intact, une seule rayure légère.`},
+{name:'Déclaration assuré.pdf',role:'Déclaration',text:`Déclaration de sinistre — reçue le 14/11/2026
+Je soussigné Mehdi Kettani déclare avoir été percuté à l'arrière le 03/11/2026 alors que j'étais arrêté au feu rouge. Je déclare tardivement car j'étais en déplacement.
+Devis garage Al Amal : 23 500 MAD TTC (pare-chocs, hayon, feux arrière, peinture).`},
+{name:'Contrat.pdf',role:'Contrat',text:`CONDITIONS PARTICULIÈRES — Police AUT-2026-131907 — Assuré : Mehdi Kettani
+Véhicule : Hyundai i10 2017, 30551-A-1 — Formule Tous risques
+Période : du 25/10/2026 au 24/10/2027 — Souscription le 25/10/2026, prime réglée
+Garanties : Responsabilité civile ; Défense et recours ; Dommages tous accidents (franchise 5 000 MAD, plafond valeur vénale fixée à 62 000 MAD).
+Art. 12 — Exclusions : « Sont exclus les dommages existant avant la prise d'effet du contrat, ainsi que leurs conséquences. »
+Art. 15 — Déclaration : « L'assuré doit déclarer le sinistre dans les cinq jours ouvrables suivant la date à laquelle il en a eu connaissance ; à défaut, l'assureur peut opposer la déchéance s'il établit que le retard lui a causé un préjudice. »`}];
+
+const RES2={ref:'SIN-2026-11-0912',
+resume:{titre:'Choc arrière au feu — Rabat, avenue des Palmiers',date:'03/11/2026, 23h15',lieu:'Rabat, avenue des Palmiers',
+texte:'Le véhicule A (assuré) était arrêté au feu rouge quand le véhicule B l’a percuté à l’arrière. Les deux conducteurs portent le même nom et déclarent la même adresse. Accident de nuit, sans témoin, déclaré onze jours plus tard.',
+vehicules:[{role:'A (assuré)',conducteur:'Mehdi Kettani',vehicule:'Hyundai i10 2017 · 30551-A-1',assureur:'Assureur démo',degats:'Pare-chocs et hayon arrière — devis 23 500 MAD'},
+{role:'B (tiers)',conducteur:'Omar Kettani',vehicule:'Renault Clio 2015 · 10984-D-1',assureur:'Mutuelle Horizon',degats:'Une rayure légère à l’avant'}],
+faits:['A est à l’arrêt au feu (case cochée).','B coche « heurtait l’arrière ».','Même nom de famille et même adresse pour A et B.','Déclaration reçue le 14/11, soit onze jours après l’accident.']},
+responsabilite:{cas_id:'C01',cas_titre:'Choc à l’arrière',verdict:'non_responsable',taux_A:0,confiance:90,
+justification:'Sur le papier, le cas est simple : B reconnaît avoir heurté l’arrière de A, à l’arrêt sur la même file. Le cas C01 met 100 % de la responsabilité sur B. C’est la réalité de l’accident, pas le partage, qui pose question (voir le risque de fraude).',
+elements:[{source:'Constat · cases',constat:'A « à l’arrêt » ; B « heurtait l’arrière ». Cases concordantes.'},{source:'Croquis',constat:'B derrière A, choc à l’arrière, au feu.'},{source:'Constat · points de choc',constat:'Arrière de A contre avant de B : compatible avec le cas C01.'}],
+alternative:'Si l’accident est fictif ou arrangé, le barème ne s’applique pas : il faut établir la réalité du choc avant toute indemnisation.'},
+couverture:{statut:'couvert',periode:'25/10/2026 → 24/10/2027 · souscrit 9 jours avant',
+synthese:'Contrat en vigueur au jour de l’accident. A n’étant pas responsable, l’indemnisation passerait par la convention puis le recours contre Mutuelle Horizon. Deux réserves : la déclaration est hors délai et les dégâts pourraient être antérieurs à la souscription.',
+garanties:[{nom:'Dommages tous accidents',applicable:true,plafond:'62 000 MAD',franchise:'5 000 MAD (non appliquée si recours abouti)',clause:'Dommages tous accidents (franchise 5 000 MAD, plafond valeur vénale fixée à 62 000 MAD)'},
+{nom:'Défense et recours',applicable:true,plafond:'Selon conditions générales',franchise:'—',clause:'Défense et recours — conditions particulières'},
+{nom:'Responsabilité civile',applicable:false,plafond:'Réglementaire',franchise:'—',clause:'Non mobilisée : A n’est pas responsable.'}],
+exclusions:[{exclusion:'Dommages antérieurs au contrat',statut:'a_verifier',clause:'Sont exclus les dommages existant avant la prise d\'effet du contrat (art. 12)',note:'Rouille visible au fond des éraflures.'},
+{exclusion:'Déclaration hors délai',statut:'a_verifier',clause:'dans les cinq jours ouvrables suivant la date à laquelle il en a eu connaissance (art. 15)',note:'Reçue à J+11. Déchéance seulement si le retard cause un préjudice.'}]},
+fraude:{score:78,niveau:'eleve',
+signaux:[{gravite:'eleve',signal:'Conducteurs au même nom et à la même adresse',source:'Constat · identités',detail:'Lien familial probable entre A et B : risque d’accident arrangé.'},
+{gravite:'eleve',signal:'Dommages probablement anciens',source:'Photos dégâts · photo 2',detail:'De la rouille au fond des éraflures ne se forme pas en quelques jours.'},
+{gravite:'moyen',signal:'Dégâts de B trop légers pour le choc',source:'Photos dégâts · photo 3',detail:'Une rayure sur B pour 23 500 MAD de réparations sur A.'},
+{gravite:'moyen',signal:'Contrat souscrit 9 jours avant',source:'Contrat',detail:'Formule tous risques prise le 25/10/2026.'},
+{gravite:'moyen',signal:'Déclaration onze jours après',source:'Déclaration',detail:'Délai contractuel de cinq jours ouvrables dépassé.'},
+{gravite:'faible',signal:'De nuit et sans témoin',source:'Constat',detail:'Rien qui permette de corroborer les faits.'}],
+conformes:['Points de choc cohérents avec le croquis.','Constat signé par les deux conducteurs.'],
+recommandation:'Ne pas régler en l’état. Expertise contradictoire des deux véhicules et vérification du lien entre les conducteurs.'},
+a_verifier:['Expertise des deux véhicules (ancienneté des dégâts).','Lien entre Mehdi et Omar Kettani.','Historique du véhicule A : sinistres antérieurs, photos à la souscription.','Justificatif du retard de déclaration.'],
+prochaine_etape:'Transmettre au référent fraude et mandater une expertise contradictoire avant toute décision.'};
+
+const DOCS3=[
+{name:'Constat amiable.jpg',role:'Constat',text:`CONSTAT AMIABLE D'ACCIDENT AUTOMOBILE
+Date : 21/11/2026 — Heure : 16h05 — Lieu : route d'Ourika, virage à la sortie de Tnine Ourika, province d'Al Haouz
+Blessés : non — Témoins : aucun
+VÉHICULE A — Conductrice : Leila Bennani — Toyota Yaris 2020 — Immat. 61220-B-7 — Assureur : Assureur démo, police AUT-2025-099314
+VÉHICULE B — Conducteur : Hamza Idrissi — Kia Picanto 2022 — Immat. 55870-A-7 — Assureur : Compagnie Atlas, police AT-61-22870
+Cases cochées A : « circulait » — Cases cochées B : « circulait »
+Point de choc A : avant gauche — Point de choc B : avant gauche
+Observations A : « B a coupé le virage. » — Observations B : « A roulait au milieu de la route. »
+Signatures : A et B`},
+{name:'Croquis.jpg',role:'Croquis',text:`Croquis :
+- Route à double sens en virage, sans ligne médiane.
+- A et B se croisent dans le virage.
+- Choc avant gauche contre avant gauche. Position latérale des véhicules non indiquée.`},
+{name:'Photos dégâts (2).jpg',role:'Photo dégâts',text:`2 photographies du véhicule A :
+1. Avant gauche enfoncé, phare gauche cassé.
+2. Vue de la route : virage sans marquage au sol.`},
+{name:'Déclaration assuré.pdf',role:'Déclaration',text:`Déclaration de sinistre — reçue le 23/11/2026
+Je soussignée Leila Bennani déclare que le 21/11/2026, dans un virage de la route d'Ourika, le véhicule B a mordu sur ma voie. Devis : 9 200 MAD.
+Je précise avoir réglé ma prime d'assurance le 22/11/2026.`},
+{name:'Contrat et quittances.pdf',role:'Contrat',text:`CONDITIONS PARTICULIÈRES — Police AUT-2025-099314 — Assurée : Leila Bennani
+Véhicule : Toyota Yaris 2020, 61220-B-7 — Contrat annuel à tacite reconduction, échéance au 01/10
+Garanties : Responsabilité civile ; Défense et recours ; Dommages collision (franchise 1 500 MAD).
+Historique : prime 2026-2027 échue le 01/10/2026, impayée — mise en demeure envoyée le 05/10/2026 — paiement reçu le 22/11/2026.
+Art. 9 — « Faute de paiement de la prime dans les dix jours de son échéance, la garantie est suspendue trente jours après l'envoi d'une mise en demeure. Elle reprend effet le lendemain du paiement. »`}];
+
+const RES3={ref:'SIN-2026-11-0955',
+resume:{titre:'Collision dans un virage — route d’Ourika',date:'21/11/2026, 16h05',lieu:'Route d’Ourika, province d’Al Haouz',
+texte:'A et B se sont croisés dans un virage sans ligne médiane et se sont heurtés avant gauche contre avant gauche. Chacun accuse l’autre d’avoir empiété sur sa voie. La prime de A était impayée et n’a été réglée que le lendemain de l’accident.',
+vehicules:[{role:'A (assuré)',conducteur:'Leila Bennani',vehicule:'Toyota Yaris 2020 · 61220-B-7',assureur:'Assureur démo',degats:'Avant gauche, phare — devis 9 200 MAD'},
+{role:'B (tiers)',conducteur:'Hamza Idrissi',vehicule:'Kia Picanto 2022 · 55870-A-7',assureur:'Compagnie Atlas',degats:'Avant gauche'}],
+faits:['Route en virage, sans marquage au sol (croquis et photo).','Les deux conducteurs cochent « circulait ».','Versions contradictoires sur la position dans le virage.','Prime réglée le 22/11, lendemain de l’accident.']},
+responsabilite:{cas_id:'C11',cas_titre:'Empiétement non établi ou des deux',verdict:'partiel',taux_A:50,confiance:72,
+justification:'Les véhicules circulaient en sens inverses. Faute de ligne médiane, de témoin ou d’indication de position sur le croquis, l’empiétement de l’un ou de l’autre ne peut pas être prouvé. Le cas C11 partage la responsabilité à 50 / 50.',
+elements:[{source:'Croquis',constat:'Pas de ligne médiane ni de position latérale indiquée.'},{source:'Photos dégâts · photo 2',constat:'Virage sans marquage au sol.'},{source:'Constat · observations',constat:'Chacun accuse l’autre : versions contradictoires.'}],
+alternative:'Une preuve de la position de B sur la voie de A (traces, témoin, PV) ferait basculer vers le cas C10 : B responsable à 100 %.'},
+couverture:{statut:'non_couvert',periode:'Garantie suspendue du 04/11 au 22/11/2026',
+synthese:'La prime n’était pas payée. La mise en demeure du 05/10 a suspendu la garantie le 04/11 (art. 9). L’accident du 21/11 est survenu pendant la suspension ; le paiement du 22/11 ne la fait reprendre que pour l’avenir. Les dommages de A ne sont pas couverts. Le sort de la responsabilité civile envers B est à examiner par le service juridique.',
+garanties:[{nom:'Dommages collision',applicable:false,plafond:'—',franchise:'1 500 MAD',clause:'la garantie est suspendue trente jours après l\'envoi d\'une mise en demeure (art. 9)'},
+{nom:'Responsabilité civile',applicable:false,plafond:'Réglementaire',franchise:'—',clause:'Elle reprend effet le lendemain du paiement (art. 9) — opposabilité au tiers à vérifier'}],
+exclusions:[{exclusion:'Suspension pour non-paiement',statut:'applicable',clause:'Faute de paiement de la prime dans les dix jours de son échéance… (art. 9)',note:'Mise en demeure 05/10, suspension effective 04/11, paiement 22/11.'}]},
+fraude:{score:32,niveau:'moyen',
+signaux:[{gravite:'moyen',signal:'Prime réglée le lendemain de l’accident',source:'Contrat · historique',detail:'Paiement après sept semaines d’impayé : tentative possible de faire jouer la garantie.'},
+{gravite:'faible',signal:'Aucun témoin',source:'Constat',detail:'Habituel sur route de campagne.'}],
+conformes:['Dégâts avant gauche cohérents avec un croisement en virage.','Déclaration reçue dans le délai (J+2).','Constat signé par les deux conducteurs.'],
+recommandation:'Le risque porte surtout sur la couverture, pas sur la réalité de l’accident. Informer l’assurée de la suspension.'},
+a_verifier:['Accusé de réception de la mise en demeure du 05/10.','Avis du service juridique sur la RC envers B pendant la suspension.','Tout élément sur la position des véhicules (photos des traces, témoin).'],
+prochaine_etape:'Notifier à l’assurée la non-garantie de ses dommages et transmettre le volet RC au service juridique.'};
+
+const SK2=`<svg viewBox="0 0 420 260" role="img" aria-label="Croquis : A arrêté au feu, B le percute à l’arrière">
+<rect x="0" y="90" width="420" height="80" fill="var(--line)"/>
+<line x1="0" y1="130" x2="420" y2="130" stroke="var(--bg)" stroke-width="3" stroke-dasharray="14 10"/>
+<line x1="330" y1="134" x2="330" y2="170" stroke="var(--ink)" stroke-width="4"/>
+<g transform="translate(350 182)"><rect x="-9" y="0" width="18" height="44" rx="4" fill="var(--ink)"/><circle cy="10" r="5" fill="var(--red)"/><circle cy="22" r="5" fill="var(--mute)"/><circle cy="34" r="5" fill="var(--mute)"/></g>
+<rect x="250" y="138" width="62" height="26" rx="5" fill="var(--ink)"/><text x="281" y="156" text-anchor="middle" font-size="15" font-weight="900" fill="var(--bg)">A</text>
+<rect x="160" y="138" width="62" height="26" rx="5" fill="var(--red)"/><text x="191" y="156" text-anchor="middle" font-size="15" font-weight="900" fill="#fff">B</text>
+<path d="M60 151 H150" stroke="var(--red)" stroke-width="3"/><path d="M152 151 l-10 -6 v12z" fill="var(--red)"/>
+<g transform="translate(236 151)" fill="none" stroke="var(--red)" stroke-width="3"><path d="M-9 -9 L9 9 M9 -9 L-9 9 M0 -12 V12 M-12 0 H12"/></g>
+<text x="10" y="82" font-size="12" font-weight="700" fill="var(--mute)">Avenue des Palmiers</text><text x="312" y="245" text-anchor="end" font-size="12" font-weight="700" fill="var(--mute)">Feu rouge</text>
+</svg>`;
+const SK3=`<svg viewBox="0 0 420 260" role="img" aria-label="Croquis : A et B se croisent dans un virage sans ligne médiane">
+<path d="M-10 230 C 120 230, 180 40, 430 40" fill="none" stroke="var(--line)" stroke-width="84"/>
+<g transform="translate(150 140) rotate(-58)"><rect x="-30" y="-13" width="60" height="26" rx="5" fill="var(--ink)"/><text y="6" text-anchor="middle" font-size="15" font-weight="900" fill="var(--bg)" transform="rotate(58)">A</text></g>
+<g transform="translate(232 82) rotate(-28)"><rect x="-30" y="-13" width="60" height="26" rx="5" fill="var(--red)"/><text y="6" text-anchor="middle" font-size="15" font-weight="900" fill="#fff" transform="rotate(28)">B</text></g>
+<g transform="translate(190 108)" fill="none" stroke="var(--red)" stroke-width="3"><path d="M-9 -9 L9 9 M9 -9 L-9 9 M0 -12 V12 M-12 0 H12"/></g>
+<path d="M60 236 C 90 236, 105 210, 118 185" fill="none" stroke="var(--ink)" stroke-width="3"/><path d="M335 22 C 300 22, 280 30, 268 52" fill="none" stroke="var(--red)" stroke-width="3"/>
+<text x="410" y="250" text-anchor="end" font-size="12" font-weight="700" fill="var(--mute)">Route d’Ourika · pas de ligne médiane</text>
+</svg>`;
+
+SAMPLE_RESULT.chronologie=[{date:'2026-03-01',evenement:'Début du contrat'},{date:'2026-11-02',evenement:'Avenant : garantie collision ajoutée',alerte:true},{date:'2026-11-14',evenement:'Accident'},{date:'2026-11-18',evenement:'Déclaration reçue'}];
+RES2.chronologie=[{date:'2026-10-25',evenement:'Souscription tous risques',alerte:true},{date:'2026-11-03',evenement:'Accident, de nuit'},{date:'2026-11-14',evenement:'Déclaration reçue (hors délai)',alerte:true}];
+RES3.chronologie=[{date:'2026-10-01',evenement:'Prime échue, impayée'},{date:'2026-10-05',evenement:'Mise en demeure'},{date:'2026-11-04',evenement:'Garantie suspendue',alerte:true},{date:'2026-11-21',evenement:'Accident'},{date:'2026-11-22',evenement:'Prime réglée',alerte:true},{date:'2026-11-23',evenement:'Déclaration reçue'}];
+const SAMPLES=[{docs:SAMPLE_DOCS,result:SAMPLE_RESULT,sketch:SKETCH},{docs:DOCS2,result:RES2,sketch:SK2},{docs:DOCS3,result:RES3,sketch:SK3}];
+/* ---------- État ---------- */
+let cur=0,mode='sample',result=SAMPLE_RESULT,docs=[],running=null,log=[],dec=null,lastErr='',fixOpen=false,navObs=null,introOff=false;
+const ROLES=['Constat','Croquis','Photo dégâts','Déclaration','Contrat','Autre'];
+const NEED=[['Constat','Faits, cases cochées, signatures'],['Croquis','Position des véhicules : clé de la responsabilité'],['Photo dégâts','Cohérence des dégâts avec le choc'],['Déclaration','Version de l’assuré'],['Contrat','Garanties, franchises, exclusions']];
+const VERD={non_responsable:'Non responsable',partiel:'Partiellement responsable',responsable:'Responsable'};
+const VT={0:'non_responsable',50:'partiel',100:'responsable'};
+const COV={couvert:'Couvert',non_couvert:'Non couvert',indetermine:'À déterminer'};
+const EXS={non_applicable:['Non applicable','ok'],a_verifier:['À vérifier',''],applicable:['Applicable','no']};
+const NIV={faible:'Faible',moyen:'Moyen',eleve:'Élevé'};
+const GR={eleve:0,moyen:1,faible:2};
+const newDec=()=>({state:'attente',taux:null,motif:''});dec=newDec();
+function pick(i){cur=i;const S=SAMPLES[i];result=S.result;dec=S.dec||(S.dec=newDec());log=S.log||(S.log=[]);fixOpen=false;lastErr=''}
+const ICONS={doc:'<path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5"/><path d="M10 13h6M10 17h6"/>',scale:'<path d="M12 3v18M7 21h10M5 7h14"/><path d="M5 7l-3 6a3 3 0 0 0 6 0zM19 7l-3 6a3 3 0 0 0 6 0z"/>',shield:'<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/>',shieldok:'<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/>',shieldno:'<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M9.5 9.5l5 5M14.5 9.5l-5 5"/>',alert:'<path d="M12 3l10 18H2z"/><path d="M12 10v4.5M12 17.5v.5"/>',list:'<path d="M10 6h11M10 12h11M10 18h11"/><path d="M3 6l1.5 1.5L7 5M3 12l1.5 1.5L7 11M3 18l1.5 1.5L7 17"/>',badge:'<circle cx="12" cy="12" r="9"/><path d="M8 12l3 3 5-6"/>',camera:'<path d="M3 8h4l2-3h6l2 3h4v12H3z"/><circle cx="12" cy="13" r="3.5"/>',pen:'<path d="M4 20l4-1 11-11-3-3L5 16z"/><path d="M14 7l3 3"/>',folder:'<path d="M3 6h6l2 2h10v11H3z"/>'};
+const ic=(n,c='ic')=>`<svg class="${c}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[n]||''}</svg>`;
+const RIC={Constat:'doc',Croquis:'pen','Photo dégâts':'camera',Déclaration:'doc',Contrat:'shield',Autre:'folder'};
+const ring=v=>`<svg class="ring" viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="15" fill="none" stroke="#eceef2" stroke-width="6"/>${v>0?`<circle cx="20" cy="20" r="15" fill="none" stroke="currentColor" stroke-width="6" stroke-linecap="round" pathLength="100" stroke-dasharray="${v} 100" transform="rotate(-90 20 20)"/>`:''}</svg>`;
+
+const MO=['janv.','févr.','mars','avr.','mai','juin','juil.','août','sept.','oct.','nov.','déc.'];
+const pd=s=>{const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(s||'');return m?new Date(+m[1],+m[2]-1,+m[3]):null};
+const fd=d=>`${d.getDate()} ${MO[d.getMonth()]} ${d.getFullYear()}`;
+function gap(a,b){const n=Math.round((b-a)/864e5);return n<0?'':n<60?`${n} j`:`≈ ${Math.round(n/30.4)} mois`}
+function timeline(ev){const L=(ev||[]).map(e=>({...e,d:pd(e.date)})).filter(e=>e.d).sort((a,b)=>a.d-b.d);if(L.length<2)return'';
+  return`<div class="tl card"><div class="lab" style="margin:0 0 18px">Chronologie du dossier</div><ol class="tlr">${L.map((e,i)=>{const n=L[i+1],hot=n&&(n.alerte||e.alerte);return`<li class="ev${e.alerte?' hot':''}${/accident/i.test(e.evenement)?' acc':''}${n?'':' last'}${hot?' hn':''}"><i></i>${n?`<em>${gap(e.d,n.d)}</em>`:''}<b>${esc(fd(e.d))}</b><span>${esc(e.evenement)}</span></li>`}).join('')}</ol></div>`}
+function countUp(){if(matchMedia('(prefers-reduced-motion:reduce)').matches)return;
+  document.querySelectorAll('[data-count]').forEach(el=>{const to=+el.dataset.count,t0=performance.now();const f=t=>{const k=Math.min(1,(t-t0)/700);el.textContent=Math.round(to*(1-(1-k)**3));if(k<1)requestAnimationFrame(f)};el.textContent='0';requestAnimationFrame(f)})}
+const curDocs=()=>mode==='sample'?SAMPLES[cur].docs:docs;
+function toast(m){const t=$('toast');t.textContent=m;t.hidden=false;clearTimeout(toast.h);toast.h=setTimeout(()=>t.hidden=true,2600)}
+
+/* ---------- Pièces : ouverture dans le panneau ---------- */
+function docFor(src){const s=String(src||'').toLowerCase(),ds=curDocs();
+  const keys=[['croquis','Croquis'],['photo','Photo dégâts'],['déclaration','Déclaration'],['declaration','Déclaration'],['contrat','Contrat'],['avenant','Contrat'],['constat','Constat']];
+  let best=null,pos=1e9;for(const[k,r]of keys){const i=s.indexOf(k);if(i>=0&&i<pos){pos=i;best=r}}
+  return ds.find(d=>best&&d.role===best)||ds.find(d=>s.includes(String(d.name).toLowerCase().split('.')[0]))||null}
+let lastFocus=null;
+function openDoc(d){if(!d)return;lastFocus=document.activeElement;$('dRole').textContent=d.role;$('dTitle').textContent=d.name;
+  const b=$('dBody');b.innerHTML=(d.urls||[]).map(u=>`<img src="${u}" alt="">`).join('')+(d.text?`<pre></pre>`:'')+(!d.text&&!(d.urls||[]).length?'<p class="mute">Aucun contenu lisible.</p>':'');
+  if(d.text)b.querySelector('pre').textContent=d.text;
+  if(d.role==='Croquis'&&mode==='sample')b.insertAdjacentHTML('afterbegin',`<div style="border:2px solid var(--ink);background:var(--soft)">${SAMPLES[cur].sketch}</div>`);
+  $('drawer').hidden=false;$('dX').focus()}
+function closeDoc(){$('drawer').hidden=true;if(lastFocus)lastFocus.focus()}
+$('dX').onclick=closeDoc;$('drawer').onclick=e=>{if(e.target.id==='drawer')closeDoc()};
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('drawer').hidden)closeDoc()});
+function srcBtn(src){const d=docFor(src),i=d?curDocs().indexOf(d):-1;
+  return i>=0?`<button class="src" data-doc="${i}">${esc(src)}</button>`:`<span class="src plain">${esc(src)}</span>`}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-doc]');if(b)openDoc(curDocs()[+b.dataset.doc])});
+
+/* ---------- Colonne dossier ---------- */
+function renderSide(){
+  const s=$('side');s.innerHTML='<div class="sideIn"></div>';const host=s.firstChild;
+  if(mode==='sample'){
+    const SD=SAMPLES[cur].docs;
+    const nv=SAMPLES.filter(S=>S.dec&&S.dec.state==='valide').length;
+    host.innerHTML=`<div><div class="qh"><h2>File de travail</h2><span class="qn">${SAMPLES.length-nv} à traiter</span></div><div class="lab">Données fictives${nv?` · ${nv} validé${nv>1?'s':''}`:''}</div><div class="fl">${SAMPLES.map((S,i)=>{const r=S.result,F=r.fraude,d=S.dec,t=d&&d.taux!=null?d.taux:r.responsabilite.taux_A,st=!d||d.state==='attente'?'À traiter':d.state==='valide'?'✓ Validé':'Complément';
+      return`<button class="cc${i===cur?' sel':''}" data-pick="${i}" aria-current="${i===cur}"><span class="small mute ref">${esc(r.ref)}</span><b>${esc(r.resume.titre.split(' — ')[0])}</b><span class="chips"><span class="chip">A ${t} %</span><span class="chip ${esc(F.niveau)}">Fraude ${esc(NIV[F.niveau])}</span><span class="chip${st==='À traiter'?'':' st'}">${st}</span></span></button>`}).join('')}</div></div>
+    <div><div class="lab">Pièces du dossier (${SD.length})</div><div class="fl">${SD.map((d,i)=>`<button class="doc" data-doc="${i}"><span class="dic">${ic(RIC[d.role]||'folder')}</span><span class="nm">${esc(d.role)}<span class="small mute" style="display:block;font-weight:500">${esc(d.name)}</span></span></span><span class="open">Ouvrir ›</span></button>`).join('')}</div></div>
+        ${codeField()}
+<div><button class="btn pri" id="rerun" style="width:100%">Relancer l’analyse en direct</button>
+    <p class="note" style="margin-top:10px">L’analyse affichée est préchargée. Ce bouton la fait refaire par l’IA à partir des pièces, pour montrer que rien n’est écrit à l’avance.</p></div>
+    <button class="btn" id="toNew">Analyser mon propre dossier →</button>`;
+    bindCode();$('rerun').onclick=()=>analyze(SD.map(d=>({name:d.name,role:d.role,text:d.text,images:[]})),'');
+    $('toNew').onclick=()=>setMode('new');
+    host.querySelectorAll('[data-pick]').forEach(b=>b.onclick=()=>{if(running)return;pick(+b.dataset.pick);renderAll();if(innerWidth<=900)$('main').scrollIntoView();else scrollTo({top:0})});
+  }else{
+    const have=new Set(docs.map(d=>d.role)),missing=NEED.filter(n=>!have.has(n[0])),busy=docs.some(d=>d.busy);
+    host.innerHTML=`<div><div class="lab">Nouveau dossier</div><h2>1. Déposez les pièces</h2></div>
+    <label class="drop" id="drop" tabindex="0"><b>Glissez vos fichiers ici</b><span class="small mute">ou cliquez pour choisir · photos (JPG, PNG) ou PDF</span>
+      <input type="file" id="file" multiple accept="image/*,application/pdf,.txt" hidden></label>
+    ${docs.length?`<div class="fl">${docs.map((d,i)=>`<div class="fi">${d.thumb?`<img src="${d.thumb}" alt="">`:`<span class="tag">${d.kind==='pdf'?'PDF':'TXT'}</span>`}
+      <div class="nm">${esc(d.name)}${d.status?`<div class="small mute" style="font-weight:400">${esc(d.status)}</div>`:''}</div>
+      <select data-i="${i}" aria-label="Type de pièce pour ${esc(d.name)}">${ROLES.map(r=>`<option${r===d.role?' selected':''}>${r}</option>`).join('')}</select>
+      <button class="x" data-x="${i}" aria-label="Retirer ${esc(d.name)}">×</button></div>`).join('')}</div>`:''}
+    <div><div class="lab">Pièces attendues · ${NEED.length-missing.length}/${NEED.length}</div><ul class="need">${NEED.map(n=>`<li class="${have.has(n[0])?'on':''}"><span class="ck">${have.has(n[0])?'✓':''}</span><b>${n[0]}</b><span></span><span class="why">${n[1]}</span></li>`).join('')}</ul></div>
+    <details class="more"><summary>Ajouter une note (facultatif)</summary><textarea id="notes" placeholder="Ex. : l’assuré indique avoir été percuté à l’arrière au feu rouge…">${esc(notesVal)}</textarea></details>
+    ${codeField()}
+    <div><h2 style="font-size:22px;margin-bottom:10px">2. Lancez l’analyse</h2>
+    <button class="btn red" id="go" style="width:100%"${docs.length&&!busy?'':' disabled'}>Lancer la pré-analyse</button>
+    <p class="hint${missing.some(m=>m[0]==='Contrat'||m[0]==='Constat')&&docs.length?' warn':''}" style="margin-top:8px">${!docs.length?'Ajoutez au moins une pièce pour commencer.':busy?'Lecture des fichiers en cours…':missing.length?`Il manque : ${missing.map(m=>m[0].toLowerCase()).join(', ')}. L’analyse restera possible, avec des points « à vérifier ».`:'Dossier complet. Comptez 20 à 60 secondes.'}</p></div>
+    <p class="note">Les pièces sont envoyées à l’IA le temps de l’analyse, puis rien n’est conservé.</p>`;
+    const inp=$('file'),dr=$('drop');
+    inp.onchange=()=>{addFiles(inp.files);inp.value=''};
+    dr.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();inp.click()}};
+    dr.ondragover=e=>{e.preventDefault();dr.classList.add('on')};dr.ondragleave=()=>dr.classList.remove('on');
+    dr.ondrop=e=>{e.preventDefault();dr.classList.remove('on');addFiles(e.dataTransfer.files)};
+    s.querySelectorAll('select[data-i]').forEach(x=>x.onchange=()=>{docs[+x.dataset.i].role=x.value;renderSide()});
+    s.querySelectorAll('[data-x]').forEach(b=>b.onclick=()=>{docs.splice(+b.dataset.x,1);renderSide()});
+    const nt=$('notes');nt.oninput=()=>notesVal=nt.value;if(notesVal)nt.closest('details').open=true;
+    bindCode();$('go').onclick=()=>analyze(docs,notesVal);
+  }
+}
+let notesVal='';
+function guessRole(n){n=n.toLowerCase();
+  if(/constat/.test(n))return'Constat';if(/croquis|sketch|schema|schéma/.test(n))return'Croquis';
+  if(/contrat|police|avenant|condition|attestation/.test(n))return'Contrat';if(/d[ée]claration/.test(n))return'Déclaration';
+  if(/photo|img|dsc|degat|dégât|\.heic$|\.jpe?g$|\.png$/.test(n))return'Photo dégâts';return'Autre'}
+async function addFiles(list){
+  list=[...list];
+  for(const f of list){
+    const d={name:f.name,role:guessRole(f.name),images:[],urls:[],text:'',status:'Lecture…',busy:true};
+    docs.push(d);renderSide();
+    try{
+      if(f.type.startsWith('image/')){d.kind='image';const b=await toJpeg(f);d.images=[b];d.thumb=URL.createObjectURL(b);d.urls=[d.thumb];d.status=''}
+      else if(f.type==='application/pdf'||/\.pdf$/i.test(f.name)){d.kind='pdf';await readPdf(f,d);d.urls=d.images.map(b=>URL.createObjectURL(b))}
+      else{d.kind='text';d.text=(await f.text()).slice(0,40000);d.status=''}
+    }catch(e){d.status='Lecture impossible : '+(e.message||e)}
+    d.busy=false;renderSide();
+  }
+  toast(`${list.length} fichier(s) ajouté(s) · vérifiez le type de chaque pièce`);
+}
+async function toJpeg(blob,max=1568){
+  const bmp=await createImageBitmap(blob);const k=Math.min(1,max/Math.max(bmp.width,bmp.height));
+  const c=document.createElement('canvas');c.width=Math.round(bmp.width*k);c.height=Math.round(bmp.height*k);
+  c.getContext('2d').drawImage(bmp,0,0,c.width,c.height);return await new Promise(r=>c.toBlob(r,'image/jpeg',.85));
+}
+function loadScript(src){return new Promise((ok,ko)=>{const s=document.createElement('script');s.src=src;s.onload=ok;s.onerror=()=>ko(new Error('chargement du lecteur PDF'));document.head.appendChild(s)})}
+async function readPdf(f,d){
+  const base='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/';
+  if(!window.pdfjsLib){await loadScript(base+'pdf.min.js');await loadScript(base+'pdf.worker.min.js')}
+  const pdf=await window.pdfjsLib.getDocument({data:await f.arrayBuffer()}).promise;
+  let txt='';const n=Math.min(pdf.numPages,20);
+  for(let p=1;p<=n;p++){const tc=await(await pdf.getPage(p)).getTextContent();txt+=`\n[page ${p}]\n`+tc.items.map(i=>i.str).join(' ')}
+  d.text=txt.slice(0,60000);
+  if(txt.replace(/\s|\[page \d+\]/g,'').length<200){ // PDF scanné : on envoie les pages en image
+    for(let p=1;p<=Math.min(pdf.numPages,3);p++){
+      const pg=await pdf.getPage(p),vp=pg.getViewport({scale:1.6}),c=document.createElement('canvas');
+      c.width=vp.width;c.height=vp.height;await pg.render({canvasContext:c.getContext('2d'),viewport:vp}).promise;
+      d.images.push(await toJpeg(await new Promise(r=>c.toBlob(r,'image/png'))));
+    }
+    d.status=`PDF scanné · ${d.images.length} page(s) envoyée(s) en image`;
+  }else d.status=`${n} page(s) lue(s)`;
+}
+
+
+const SCHEMA=`{
+ "ref": "référence du dossier si présente, sinon \\"Nouveau dossier\\"",
+ "resume": {"titre": "", "date": "", "lieu": "", "texte": "3 à 5 phrases factuelles",
+   "vehicules": [{"role": "A (assuré) | B (tiers)", "conducteur": "", "vehicule": "", "assureur": "", "degats": ""}],
+   "faits": ["faits établis, un par ligne"]},
+ "responsabilite": {"cas_id": "C01..C20 ou HORS_BAREME", "cas_titre": "", "verdict": "non_responsable | partiel | responsable",
+   "taux_A": 0, "confiance": 0, "justification": "", "elements": [{"source": "pièce + zone", "constat": ""}], "alternative": "cas concurrent et ce qui ferait basculer"},
+ "couverture": {"statut": "couvert | non_couvert | indetermine", "periode": "", "synthese": "",
+   "garanties": [{"nom": "", "applicable": true, "plafond": "", "franchise": "", "clause": "citation exacte du contrat"}],
+   "exclusions": [{"exclusion": "", "statut": "non_applicable | a_verifier | applicable", "clause": "citation exacte", "note": ""}]},
+ "fraude": {"score": 0, "niveau": "faible | moyen | eleve", "signaux": [{"gravite": "faible | moyen | eleve", "signal": "", "source": "", "detail": ""}],
+   "conformes": ["contrôles de cohérence réussis"], "recommandation": ""},
+ "chronologie": [{"date": "AAAA-MM-JJ", "evenement": "souscription, avenants, accident, déclaration, paiements…", "alerte": false}],
+ "a_verifier": ["pièces ou points à obtenir / confirmer"],
+ "prochaine_etape": ""
+}`;
+function buildPrompt(ds,notes){
+  let k=0;const parts=ds.map(d=>{const im=d.images.map(()=>`Image ${++k}`).join(', ');
+    return `### Pièce : ${d.name} (type : ${d.role})${im?`\nImages jointes : ${im}`:''}${d.text?`\nContenu texte :\n${d.text}`:''}`}).join('\n\n');
+  return `Tu es un analyste sinistres automobile expert du marché marocain (constat amiable, convention d'indemnisation directe, code de la route marocain). Tu prépares une PRÉ-ANALYSE pour un gestionnaire, qui gardera la décision finale.
+
+Règles :
+- Le véhicule A est celui de l'assuré du gestionnaire (celui dont le contrat est fourni). Si ce n'est pas clair, prends le véhicule A du constat et signale-le dans a_verifier.
+- Responsabilité : choisis le cas du barème ci-dessous qui correspond le mieux, en t'appuyant d'abord sur les cases cochées et le croquis, puis sur les observations. taux_A vaut 0, 50 ou 100. Si aucun cas ne convient, cas_id = "HORS_BAREME" et explique.
+- Couverture : vérifie la période de validité à la date du sinistre, les garanties mobilisables, franchises, plafonds et exclusions. Les clauses doivent être des citations EXACTES du contrat fourni. N'invente jamais une clause : si le contrat est absent ou illisible, statut = "indetermine", garanties = [] et ajoute la demande dans a_verifier.
+- Fraude : compare dates, heures, lieux, dégâts, points de choc, croquis, déclarations et historique du contrat. Score de 0 à 100 (faible < 30, moyen 30-60, élevé > 60). Liste aussi les contrôles réussis.
+- Chaque affirmation cite sa source (nom de la pièce + zone). Sois factuel, concis, en français.
+
+Barème de référence (20 cas) :
+${CASES.map(c=>`${c[0]} [${c[1]}] ${c[2]} : ${c[3]} → ${c[4]}`).join('\n')}
+
+Pièces du dossier :
+${parts||'(aucune pièce)'}
+${notes?`\n### Notes du gestionnaire\n${notes}`:''}
+
+Réponds UNIQUEMENT par un objet JSON valide, sans texte autour, au format :
+${SCHEMA}`;
+}
+
+/* ---------- Analyse en direct ---------- */
+const STEPS=['Lecture des pièces','Faits et chronologie','Responsabilité selon le barème','Couverture du contrat','Signaux de fraude'];
+let accessCode='';try{accessCode=localStorage.getItem('mizan_code')||''}catch{}
+function codeField(){return`<div><label for="code" class="lab" style="display:block">Code d’accès pour l’analyse en direct</label><input id="code" class="inp" type="password" autocomplete="off" value="${esc(accessCode)}"></div>`}
+function bindCode(){const c=$('code');if(c)c.oninput=()=>{accessCode=c.value.trim();try{localStorage.setItem('mizan_code',accessCode)}catch{}}}
+const b64=blob=>new Promise((ok,ko)=>{const r=new FileReader();r.onload=()=>ok(String(r.result).split(',')[1]);r.onerror=ko;r.readAsDataURL(blob)});
+async function analyze(ds,notes){
+  if(running)return;lastErr='';
+  if(!accessCode){fail('Saisissez le code d’accès pour lancer l’analyse en direct.');return}
+  const nImg=ds.reduce((n,d)=>n+d.images.length,0);
+  if(nImg>12){fail('12 images au maximum par analyse. Retirez quelques photos.');return}
+  const ctl=new AbortController();running=ctl;const t0=Date.now();
+  $('main').innerHTML=`<div class="prog" role="status"><h2>Pré-analyse en cours</h2>
+    <ol class="steps" id="steps">${STEPS.map(s=>`<li><i></i>${s}</li>`).join('')}</ol>
+    <p class="small mute" id="pst">${ds.length} pièce(s)${nImg?`, ${nImg} image(s)`:''} · comptez 20 à 60 secondes</p>
+    <div><button class="btn" id="stop">Annuler</button></div></div>`;
+  $('app').classList.add('mainfirst');scrollTo({top:0});
+  $('stop').onclick=()=>ctl.abort();
+  const step=n=>{[...($('steps')?.children||[])].forEach((li,i)=>{li.className=i<n?'done':i===n?'now':'';li.firstChild.textContent=i<n?'✓':''})};step(0);
+  const tick=setInterval(()=>{step(Math.min(Math.floor((Date.now()-t0)/7000)+1,STEPS.length-1));const p=$('pst');if(p)p.textContent=`${Math.round((Date.now()-t0)/1000)} s écoulées`},1000);
+  try{
+    const images=[];for(const d of ds)for(const im of d.images)images.push(await b64(im));
+    const body=JSON.stringify({code:accessCode,notes,docs:ds.map(d=>({name:d.name,role:d.role,text:d.text||'',nImages:d.images.length})),images});
+    if(body.length>4200000)throw{message:'Pièces trop lourdes (4 Mo maximum). Retirez quelques photos ou pages.'};
+    const r=await fetch('/api/analyze',{method:'POST',headers:{'content-type':'application/json'},body,signal:ctl.signal});
+    const j=await r.json().catch(()=>({}));
+    if(!r.ok||!j.result)throw{message:j.error||`Le serveur a répondu ${r.status}. Réessayez.`};
+    result=j.result;dec=newDec();fixOpen=false;
+    log=[{t:new Date(),m:`Pré-analyse générée par l’IA en ${Math.round((Date.now()-t0)/1000)} s`}];
+    clearInterval(tick);renderAll();toast('Pré-analyse prête');$('main').focus({preventScroll:true});
+  }catch(e){
+    clearInterval(tick);
+    if(ctl.signal.aborted){renderAll();toast('Analyse annulée')}
+    else{renderAll();fail(e&&e.message?e.message:'L’analyse a échoué. Réessayez.')}
+  }finally{clearInterval(tick);running=null}
+}
+function fail(m){lastErr=m;renderMain();scrollTo({top:0,behavior:'smooth'})}
+
+/* ---------- Rendu de l'analyse ---------- */
+function renderMain(){
+  const m=$('main');if(navObs){navObs.disconnect();navObs=null}
+  const errHtml=lastErr?`<div class="err" role="alert"><span>${esc(lastErr)}</span><button class="x" id="errX" aria-label="Fermer">×</button></div>`:'';
+  if(!result){m.innerHTML=`${errHtml}<div><div class="lab">Comment ça marche</div><h1 style="font-size:clamp(28px,3.4vw,40px);max-width:22ch">Une pré-analyse complète du sinistre, en moins d’une minute</h1></div>
+    <div class="how"><div><div class="big">1</div><h3>Déposez les pièces</h3><p class="small mute">Constat, croquis, photos, déclaration et contrat, en photo ou en PDF.</p></div>
+    <div><div class="big">2</div><h3>L’IA analyse</h3><p class="small mute">Faits, responsabilité selon le barème, couverture du contrat et signaux de fraude, chaque point sourcé.</p></div>
+    <div><div class="big">3</div><h3>Vous validez</h3><p class="small mute">Vous validez, corrigez ou demandez un complément. Chaque décision est tracée.</p></div></div>
+    <p class="mute" style="margin:0">Première fois ? <button class="link" id="seeEx">Voyez d’abord le dossier exemple</button>.</p>${bareme()}`;
+    $('seeEx').onclick=()=>setMode('sample');bindErr();return}
+  const r=result,R=r.responsabilite||{},C=r.couverture||{},F=r.fraude||{},S=r.resume||{};
+  const ia=Math.max(0,Math.min(100,Number(R.taux_A)||0)),ta=dec.taux??ia,sc=Math.max(0,Math.min(100,Number(F.score)||0));
+  const conf=Math.round(Number(R.confiance)||0),sigs=[...(F.signaux||[])].sort((a,b)=>(GR[a.gravite]??3)-(GR[b.gravite]??3));
+  const todo=r.a_verifier||[],isEx=SAMPLES.some(s=>s.result===r),SC=SAMPLES[cur],ci=SC.docs.findIndex(d=>d.role==='Croquis');
+  const st=dec.state==='valide'?['done','Validé par le gestionnaire']:dec.state==='complement'?['wait','Complément demandé']:['wait','En attente de validation'];
+  m.innerHTML=`${errHtml}
+  <div class="hero"><div class="head"><div><div class="lab">${mode==='sample'?`Dossier ${cur+1}/${SAMPLES.length} · `:''}${esc(r.ref||'Nouveau dossier')}${mode==='sample'?(isEx?' · exemple':' · exemple · analyse en direct'):''}</div><h1 style="font-size:clamp(26px,3.4vw,42px)">${esc(S.titre||'Sinistre automobile')}</h1>
+    <p class="small mute" style="margin:6px 0 0">${esc(S.date||'')}${S.lieu&&!String(S.titre||'').includes(S.lieu)?' · '+esc(S.lieu):''}</p></div>
+    <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><span class="status ${st[0]}">${st[1]}</span><button class="btn" id="copy">Copier la synthèse</button>${mode==='sample'?`<button class="btn pri" id="next">Dossier suivant →</button>`:''}</div></div>
+
+  <div class="verdict">
+    <button class="vc" data-to="s-resp"><div class="lab">Responsabilité de l’assuré (A)</div><div class="bigrow"><div class="big"><span data-count="${ta}">${ta}</span> %</div>${ring(ta)}</div>
+      <div class="sub">${esc(VERD[dec.taux!=null?VT[ta]:R.verdict]||R.verdict||'—')}</div>${dec.taux!=null&&dec.taux!==ia?`<div class="was">IA : ${ia} %</div>`:''}<span class="go">Voir le raisonnement →</span></button>
+    <button class="vc t-${esc(C.statut)}" data-to="s-couv"><div class="lab">Couverture</div><div class="bigrow"><div class="big">${esc(COV[C.statut]||'—')}</div>${ic(C.statut==='couvert'?'shieldok':C.statut==='non_couvert'?'shieldno':'shield','ring')}</div><div class="sub">${esc(C.periode||'')}</div><span class="go">Voir les garanties →</span></button>
+    <button class="vc t-${esc(F.niveau)}" data-to="s-fraude"><div class="lab">Risque de fraude</div><div class="bigrow"><div class="big"><span data-count="${sc}">${sc}</span><span style="font-size:.45em"> /100</span></div>${ring(sc)}</div><div class="sub"${F.niveau==='eleve'?' style="color:var(--red)"':''}>${esc(NIV[F.niveau]||F.niveau||'—')} · ${sigs.length} signal${sigs.length>1?'s':''}</div><span class="go">Voir les signaux →</span></button>
+  </div></div>
+
+  <div class="pic">
+    ${mode==='sample'?`<button class="sketch" data-doc="${ci}" aria-label="Ouvrir le croquis"><span class="cap">Croquis (reconstitué) · cliquer pour la pièce</span>${SC.sketch}</button>`:`<div class="sketch" style="cursor:default">${thumbs()}</div>`}
+    <div class="scale">
+      <div class="lab" style="margin:0">Partage de responsabilité</div>
+      <div class="split" role="img" aria-label="A ${ta} %, B ${100-ta} %"><div class="a" style="width:${ta}%${ta?'':';padding:0'}">${ta?`A ${ta} %`:''}</div><div class="b" style="width:${100-ta}%${ta<100?'':';padding:0'}">${ta<100?`B ${100-ta} %`:''}</div></div>
+      <div class="legend"><span>A = votre assuré</span><span>B = le tiers</span></div>
+      <div class="case"><div class="lab" style="margin:0">Cas retenu ${esc(R.cas_id||'')}</div><b>${esc(R.cas_titre||'—')}</b>${/^C\d+$/.test(R.cas_id||'')?`<button class="link" id="toCase">Voir le cas dans le barème</button>`:''}</div>
+      <div><div class="lab">Confiance de l’analyse : ${conf} %</div><div class="meter" role="img" aria-label="Confiance ${conf} %"><i style="width:${conf}%;background:var(--ink)"></i></div></div>
+    </div>
+  </div>
+
+  ${timeline(r.chronologie)}
+  <nav class="nav" id="nav" aria-label="Sections">
+    <a href="#s-faits">Faits</a><a href="#s-resp">Responsabilité</a><a href="#s-couv">Couverture</a><a href="#s-fraude">Fraude</a>
+    <a href="#s-todo">À compléter${todo.length?`<span class="n">${todo.length}</span>`:''}</a><a href="#s-val">Validation</a></nav>
+
+  <section class="sec" id="s-faits"><h2><span class="hi">${ic('doc')}</span>Faits</h2><div>
+    <p class="p">${esc(S.texte||'')}</p>
+    <div class="vg">${(S.vehicules||[]).map((v,i)=>`<div class="veh${/^B/i.test(v.role||'')||i===1?' vb':''}"><div class="vh"><span class="vbadge">${/^B/i.test(v.role||'')||i===1?'B':'A'}</span><div><b>${esc(v.conducteur)}</b><div class="small mute">${esc(v.role)}</div></div></div>
+      <dl><dt>Véhicule</dt><dd>${esc(v.vehicule)}</dd><dt>Assureur</dt><dd>${esc(v.assureur)}</dd><dt>Dégâts</dt><dd>${esc(v.degats)}</dd></dl></div>`).join('')}</div>
+    <h3 style="margin:18px 0 4px">Faits établis</h3><ul class="chk">${(S.faits||[]).map(f=>`<li>${esc(f)}</li>`).join('')}</ul>
+  </div></section>
+
+  <section class="sec" id="s-resp"><h2><span class="hi">${ic('scale')}</span>Responsabilité</h2><div>
+    <p class="p">${esc(R.justification||'')}</p>
+    <h3 style="margin:14px 0 4px">Éléments probants · cliquez une source pour ouvrir la pièce</h3>
+    <ul class="ev">${(R.elements||[]).map(e=>`<li><span>${esc(e.constat)}</span>${srcBtn(e.source)}</li>`).join('')}</ul>
+    ${R.alternative?`<div class="case" style="margin-top:16px;border-color:var(--ink)"><b style="font-size:16px">Point de bascule</b><p class="p" style="margin:4px 0 0">${esc(R.alternative)}</p></div>`:''}
+  </div></section>
+
+  <section class="sec" id="s-couv"><h2><span class="hi t-${esc(C.statut)}">${ic('shield')}</span>Couverture</h2><div>
+    <p class="p">${esc(C.synthese||'')}</p>
+    <table class="stack"><thead><tr><th>Garantie</th><th>Mobilisée</th><th>Plafond</th><th>Franchise</th><th>Clause du contrat</th></tr></thead><tbody>
+    ${(C.garanties||[]).map(g=>`<tr><td><b>${esc(g.nom)}</b></td><td class="${g.applicable?'ok':'mute'}">${g.applicable?'Oui':'Non'}</td><td class="num">${esc(g.plafond)}</td><td>${esc(g.franchise)}</td><td><q>${esc(g.clause)}</q></td></tr>`).join('')||'<tr><td colspan="5" class="mute">Contrat non fourni ou illisible : ajoutez-le pour vérifier la couverture.</td></tr>'}</tbody></table>
+    ${(C.exclusions||[]).length?`<h3 style="margin:18px 0 4px">Exclusions vérifiées</h3>
+    <ul class="ev">${C.exclusions.map(x=>{const s=EXS[x.statut]||[x.statut,''];return`<li><span><b>${esc(x.exclusion)}</b> — <q>${esc(x.clause)}</q>${x.note?`<br><span class="small mute">${esc(x.note)}</span>`:''}</span><span class="${s[1]}">${esc(s[0])}</span></li>`}).join('')}</ul>`:''}
+    ${docFor('contrat')?`<p style="margin:12px 0 0">${srcBtn('Contrat')}</p>`:''}
+  </div></section>
+
+  <section class="sec" id="s-fraude"><h2><span class="hi t-${esc(F.niveau)}">${ic('alert')}</span>Risque de fraude</h2><div>
+    <div style="display:flex;gap:16px;align-items:center;flex-wrap:wrap"><div class="meter" style="flex:1;min-width:200px;max-width:480px"><i style="width:${sc}%"></i></div><b>${sc}/100 · ${esc(NIV[F.niveau]||F.niveau||'')}</b></div>
+    <p class="small mute" style="margin:6px 0 0">Faible sous 30, moyen de 30 à 60, élevé au-delà.</p>
+    ${sigs.length?sigs.map(g=>`<div class="sig"><span class="lvl ${esc(g.gravite)}">${esc(NIV[g.gravite]||g.gravite)}</span><div><b>${esc(g.signal)}</b><div class="small" style="margin:2px 0 6px">${esc(g.detail)}</div>${srcBtn(g.source)}</div></div>`).join(''):'<p class="p" style="margin-top:12px">Aucun signal détecté.</p>'}
+    ${(F.conformes||[]).length?`<h3 style="margin:18px 0 4px">Contrôles conformes</h3><ul class="chk">${F.conformes.map(c=>`<li>${esc(c)}</li>`).join('')}</ul>`:''}
+    ${F.recommandation?`<p class="p" style="margin-top:14px"><b>Recommandation.</b> ${esc(F.recommandation)}</p>`:''}
+  </div></section>
+
+  <section class="sec" id="s-todo"><h2><span class="hi">${ic('list')}</span>À compléter</h2><div>
+    ${todo.length?`<ul class="chk todo">${todo.map(a=>`<li>${esc(a)}</li>`).join('')}</ul>`:'<p class="p">Rien à compléter.</p>'}
+    ${r.prochaine_etape?`<p class="p" style="margin-top:14px"><b>Prochaine étape proposée.</b> ${esc(r.prochaine_etape)}</p>`:''}
+  </div></section>
+
+  <section class="sec" id="s-val"><h2><span class="hi">${ic('badge')}</span>Validation</h2><div class="val">
+    <p class="p" style="margin:0">La pré-analyse ne vaut pas décision. Vous validez, corrigez ou demandez un complément, et chaque action est tracée.</p>
+    <div class="acts">${dec.state==='valide'?`<span class="status done">✓ Validé${dec.taux!=null?` avec correction (A ${dec.taux} %)`:''}</span><button class="btn ghost" id="vUndo">Annuler la validation</button>`
+      :`<button class="btn pri" id="vOk">Valider${dec.taux!=null?' avec correction':' la pré-analyse'}</button><button class="btn" id="vFix" aria-expanded="${fixOpen}">Corriger la responsabilité</button><button class="btn" id="vMore">Demander un complément</button>`}</div>
+    ${fixOpen&&dec.state!=='valide'?`<div class="fix"><div class="lab" style="margin:0">Taux de responsabilité de l’assuré</div>
+      <div class="seg" role="radiogroup" aria-label="Taux">${[0,50,100].map(v=>`<label><input type="radio" name="tx" value="${v}"${v===ta?' checked':''}><span>${v} %</span></label>`).join('')}</div>
+      <label for="motif" class="lab" style="margin:0">Motif de la correction (obligatoire)</label><textarea id="motif" style="min-height:70px" placeholder="Ex. : le panneau STOP n’existe pas sur place, constaté par photo.">${esc(dec.motif)}</textarea>
+      <div class="acts"><button class="btn pri" id="fSave">Enregistrer la correction</button><button class="btn ghost" id="fCancel">Annuler</button></div></div>`:''}
+    <div><div class="lab" style="margin:0 0 4px">Historique</div><ul class="log" id="log"></ul></div>
+  </div></section>
+  ${bareme(R.cas_id)}`;
+  m.classList.toggle('anim',!still);bindMain(r,ia);if(!still)countUp();
+}
+function bindErr(){const x=$('errX');if(x)x.onclick=()=>{lastErr='';renderMain()}}
+function bindMain(r,ia){
+  bindErr();renderLog();
+  $('main').querySelectorAll('[data-to]').forEach(b=>b.onclick=()=>$(b.dataset.to).scrollIntoView());
+  const tc=$('toCase');if(tc)tc.onclick=()=>{const d=$('bareme');d.open=true;(d.querySelector('tr.hit')||d).scrollIntoView({block:'center'})};
+  const nx=$('next');if(nx)nx.onclick=()=>{if(running)return;pick((cur+1)%SAMPLES.length);renderAll();scrollTo({top:0})};
+  $('copy').onclick=async()=>{try{await navigator.clipboard.writeText(summary());toast('Synthèse copiée, prête à coller dans un e-mail')}catch{toast('Copie refusée par le navigateur')}};
+  const on=(id,f)=>{const e=$(id);if(e)e.onclick=f};
+  on('vOk',()=>{dec.state='valide';addLog(dec.taux!=null?`Validé avec correction : A ${dec.taux} %`:'Pré-analyse validée');rerender();toast('Dossier validé')});
+  on('vUndo',()=>{dec.state='attente';addLog('Validation annulée');rerender()});
+  on('vMore',()=>{dec.state='complement';addLog('Complément demandé : '+((r.a_verifier||[])[0]||'pièces manquantes'));rerender();toast('Demande de complément enregistrée')});
+  on('vFix',()=>{fixOpen=!fixOpen;rerender();if(fixOpen)$('motif')?.focus()});
+  on('fCancel',()=>{fixOpen=false;rerender()});
+  on('fSave',()=>{const v=+document.querySelector('input[name=tx]:checked').value,mo=$('motif').value.trim();
+    if(!mo){$('motif').focus();toast('Indiquez le motif de la correction');return}
+    dec.taux=v===ia?null:v;dec.motif=mo;fixOpen=false;addLog(v===ia?`Taux confirmé à ${v} % (${mo})`:`Taux corrigé : ${ia} % → ${v} % (${mo})`);rerender();toast('Correction enregistrée');$('s-val').scrollIntoView({block:'nearest'})});
+  const nav=$('nav'),links=[...nav.querySelectorAll('a')];
+  links.forEach(a=>a.onclick=e=>{e.preventDefault();$(a.getAttribute('href').slice(1)).scrollIntoView()});
+  navObs=new IntersectionObserver(es=>{for(const e of es)if(e.isIntersecting){links.forEach(a=>a.classList.toggle('act',a.getAttribute('href')==='#'+e.target.id))}},{rootMargin:'-20% 0px -70% 0px'});
+  document.querySelectorAll('section.sec').forEach(s=>navObs.observe(s));
+}
+let still=false;function rerender(){const y=scrollY;still=true;if(mode==='sample')renderSide();renderMain();still=false;scrollTo({top:y})}
+function thumbs(){const im=docs.filter(d=>d.thumb);
+  if(!im.length)return'<p class="small mute" style="padding:40px 16px;text-align:center;margin:0">Aucune image déposée.</p>';
+  return`<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(100px,1fr));gap:6px;padding:8px">${im.map(d=>`<button data-doc="${docs.indexOf(d)}" style="all:unset;cursor:pointer"><img src="${d.thumb}" alt="${esc(d.name)}" style="width:100%;aspect-ratio:1;object-fit:cover;display:block"><span class="small">${esc(d.role)}</span></button>`).join('')}</div>`}
+function addLog(m){log.push({t:new Date(),m})}
+function renderLog(){const l=$('log');if(!l)return;
+  if(!log.length)log.push({t:new Date(),m:'Pré-analyse générée par l’IA'});
+  l.innerHTML=[...log].reverse().map(e=>`<li><b>${e.t.toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'})}</b> · ${esc(e.m)}</li>`).join('')}
+function summary(){const r=result,R=r.responsabilite||{},C=r.couverture||{},F=r.fraude||{};
+  return[`${r.ref||'Dossier'} — ${(r.resume||{}).titre||''}`,`Responsabilité assuré : ${dec.taux??R.taux_A} %${dec.taux!=null?` (corrigé, IA : ${R.taux_A} %)`:''} — cas ${R.cas_id} ${R.cas_titre}`,`Justification : ${R.justification}`,
+  `Couverture : ${COV[C.statut]||C.statut} — ${C.synthese}`,`Risque de fraude : ${F.score}/100 (${NIV[F.niveau]||F.niveau})`,...(F.signaux||[]).map(s=>`  • ${s.signal} (${s.source})`),
+  `À compléter :`,...(r.a_verifier||[]).map(a=>`  • ${a}`),`Prochaine étape : ${r.prochaine_etape||''}`,`Statut : ${dec.state==='valide'?'validé par le gestionnaire':dec.state==='complement'?'complément demandé':'en attente de validation'}`,'— Pré-analyse Mizan'].join('\n')}
+function bareme(hit){return`<details class="bareme sec" id="bareme" style="display:block"><summary>Barème de référence · 20 cas</summary>
+  <p class="note" style="margin:8px 0 14px">Barème de travail reconstitué pour la démonstration, à remplacer par les 20 cas officiels utilisés au Maroc.</p>
+  <table class="stack"><thead><tr><th>Cas</th><th>Famille</th><th>Situation</th><th>Règle</th><th>Responsabilité</th></tr></thead><tbody>
+  ${CASES.map(c=>`<tr${c[0]===hit?' class="hit"':''}><td><b>${c[0]}</b>${c[0]===hit?' <span class="pill r">retenu</span>':''}</td><td>${esc(c[1])}</td><td><b>${esc(c[2])}</b></td><td>${esc(c[3])}</td><td><span class="pill${c[4].startsWith('100')?' r':''}">${esc(c[4])}</span></td></tr>`).join('')}</tbody></table></details>`}
+
+/* ---------- Modes ---------- */
+function renderAll(){$('app').classList.toggle('mainfirst',mode==='sample'||!!result);$('intro').hidden=mode!=='sample'||introOff;renderSide();renderMain()}
+function setMode(md){if(running)return;mode=md;$('mSample').setAttribute('aria-pressed',md==='sample');$('mNew').setAttribute('aria-pressed',md==='new');
+  if(md==='sample')pick(cur);else{result=null;log=[];dec=newDec();fixOpen=false;lastErr=''}renderAll();scrollTo({top:0})}
+$('mSample').onclick=()=>setMode('sample');$('mNew').onclick=()=>setMode('new');
+$('introX').onclick=()=>{introOff=true;$('intro').hidden=true};
+pick(0);renderAll();
+
+}
+</script>
+</body>
+</html>
