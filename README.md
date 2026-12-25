@@ -1,47 +1,64 @@
-# Mizan : pré-analyse des sinistres auto (Maroc)
+# Mizan
 
-> Prototype de démonstration. Tous les dossiers d'exemple sont fictifs.
+Pré-analyse des sinistres automobiles au Maroc : partage de responsabilité, couverture du contrat, cohérence du dossier. Le gestionnaire décide.
 
-**Démo en ligne (version Claude) :** https://claude.ai/artifact/Wm3s1Th9MVvvEcCJYCxqiH
+![Mizan](assets/img/partage.png)
 
-## Contenu du dépôt
+**Site : https://adamsahbeddine-droid.github.io/mizan/**
+
+> Prototype. Les dossiers de démonstration sont fictifs : personnes, plaques, contrats et assureurs.
+
+## Les pages
+
+| Page | Contenu |
+|---|---|
+| `index.html` | Présentation, constat interactif, marché, simulateur, avancement |
+| `app.html` | La démo : liste des dossiers, analyse sourcée, décision, nouveau dossier, rapport PDF |
+| `bareme.html` | Les 19 cas du barème en croquis, les règles de preuve, les délais, les données |
+
+## Le code
+
+Pas de framework ni d'étape de construction : du HTML, du CSS et des modules JavaScript. Polices et lecteur PDF sont hébergés dans le dépôt.
+
 | Fichier | Rôle |
 |---|---|
-| `index.html` | Le site : file de dossiers, pré-analyse, dépôt de pièces, validation |
-| `api/analyze.js` | Fonction serveur qui envoie les pièces à l'IA d'Anthropic et renvoie l'analyse |
-| `vercel.json` | Délai maximal de la fonction (60 s) |
+| `assets/js/bareme.js` | Barème CID, choix du cas, croquis. Utilisé par le site **et** le serveur |
+| `assets/js/regles.js` | Délais du code des assurances, estimation, points de vigilance |
+| `assets/js/dossiers.js` | Les six dossiers fictifs |
+| `assets/js/instruire.js` | Transforme une saisie guidée en dossier instruit, sans IA |
+| `assets/js/normaliser.js` | Contrôle la réponse de l'IA : cas du barème, citations retrouvées dans les pièces |
+| `assets/js/app.js`, `nouveau.js`, `pieces.js`, `etat.js` | Les écrans de la démo |
+| `api/analyze.js` | Fonction serveur qui fait lire les pièces à l'IA (Vercel) |
 
-Site web autonome : une page (`index.html`) et une fonction serveur (`api/analyze.js`) qui envoie les pièces à l'IA d'Anthropic et renvoie la pré-analyse (faits, responsabilité, couverture, fraude).
+```bash
+npm start   # http://localhost:8000
+npm test    # 25 tests : barème, délais, dossiers, serveur
+```
 
-- **Dossier exemple** : fonctionne pour tout le monde, sans code ni coût.
-- **Analyse en direct** : demande le code d'accès que tu choisis. Chaque analyse est facturée sur ton compte Anthropic (quelques centimes).
+Les tests vérifient notamment que chaque passage cité dans la démo existe mot pour mot dans la pièce.
 
-## Mise en ligne sur Vercel (gratuit, environ 15 minutes)
+## Brancher la lecture automatique des pièces
 
-### 1. Créer la clé API
-1. Crée un compte sur https://console.anthropic.com
-2. Dans **Billing**, ajoute des crédits (le minimum suffit pour des dizaines de démos).
-3. Dans **API Keys**, crée une clé et copie-la (elle commence par `sk-ant-`). Ne la partage jamais.
+GitHub Pages n'héberge pas de serveur : la démo y fonctionne en entier, sauf l'onglet « Lecture des pièces ». Pour l'activer, déployez le dépôt sur Vercel.
 
-### 2. Le code est déjà sur GitHub
-Ce dépôt contient tout le site, il n'y a rien à téléverser.
+1. Créez une clé API sur https://console.anthropic.com et ajoutez des crédits. Chaque analyse est facturée sur ce compte.
+2. Sur https://vercel.com, **Add New > Project**, puis importez ce dépôt.
+3. Dans **Environment Variables**, ajoutez :
 
-### 3. Déployer sur Vercel
-1. Crée un compte sur https://vercel.com avec ton compte GitHub.
-2. Clique sur **Add New → Project** puis importe ce dépôt (`mizan`). Si Vercel ne le voit pas, autorise-le dans les réglages GitHub de Vercel.
-3. Avant de cliquer sur **Deploy**, ouvre **Environment Variables** et ajoute :
-   | Nom | Valeur |
-   |---|---|
-   | `ANTHROPIC_API_KEY` | ta clé `sk-ant-…` |
-   | `ACCESS_CODE` | le code d'accès choisi, à donner aux personnes qui testent |
-   | `MODEL` (facultatif) | `claude-opus-5-5` pour plus de précision (plus lent et plus cher). Par défaut : `claude-sonnet-5-5` |
-4. Clique sur **Deploy**. Ton site sera à une adresse du type `mizan-xxx.vercel.app`, et tu pourras la partager.
+| Nom | Valeur |
+|---|---|
+| `ANTHROPIC_API_KEY` | votre clé |
+| `ACCESS_CODE` | le code à donner aux personnes qui testent (obligatoire) |
+| `MODEL` | facultatif, `claude-sonnet-5-6` par défaut |
 
-Pour modifier le site, change un fichier sur GitHub : Vercel republie tout seul.
+4. Cliquez sur **Deploy**. Sans clé ou sans code, l'analyse reste fermée.
 
-## Bon à savoir
-- **Code d'accès** : sans lui, n'importe qui ayant le lien pourrait consommer tes crédits. Change-le dans Vercel quand tu veux.
-- **Limites** : 12 images et environ 4 Mo par analyse. Les PDF texte sont lus dans le navigateur, et les PDF scannés sont envoyés en images (3 pages).
-- **Barème** : les 20 cas sont une version de travail reconstituée. Remplace le tableau `CASES` dans `index.html` **et** dans `api/analyze.js` par le barème officiel.
-- **Données** : rien n'est stocké par le site. Avant d'utiliser de vrais dossiers clients, il faut un accord avec l'assureur et une déclaration à la CNDP (loi 09-08).
-- **Usage commercial** : le plan gratuit de Vercel est réservé à un usage non commercial. Il convient pour une démo. Pour un pilote payant, il faudra passer au plan Pro.
+Limites : 12 images et environ 4 Mo par analyse. Le plan gratuit de Vercel est réservé à un usage non commercial.
+
+## Sources et limites
+
+- Barème : [Convention d'Indemnisation Directe](https://www.icoral.ma/assets/front/docs/documentation/Convention-Indemnisation-directe.pdf), édition de juin 2006 et avenant 1/2008, résumée. Demander la version en vigueur à la Fédération Marocaine de l'Assurance avant tout usage réel.
+- Délais : [loi 17-99 portant code des assurances](https://fanaf.org//article_ressources/file/maroc_code_des_assurances.pdf), articles 20 et 21.
+- Les points de vigilance sont des repères de prototype, à calibrer avec un assureur.
+- Avant de traiter de vrais dossiers : accord de l'assureur et formalités de la loi 09-08 auprès de la CNDP.
+- Polices Barlow et Tajawal (licence OFL), PDF.js (licence Apache 2.0). Licences dans `assets/`.
